@@ -9,6 +9,38 @@ function xmlResponse(xml, status = 200) {
   });
 }
 
+function formatPhone(rawPhone = '') {
+  const digits = rawPhone.replace(/\D/g, '');
+  const ten = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (ten.length === 10) {
+    return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
+  }
+  return rawPhone;
+}
+
+async function sendOneSignalVoicemailPush(fromPhone, previewText) {
+  const oneSignalKey = process.env.ONESIGNAL_REST_API_KEY;
+  if (!oneSignalKey) return;
+
+  const authHeader = oneSignalKey.startsWith('os_v2_')
+    ? `Key ${oneSignalKey}`
+    : `Basic ${oneSignalKey}`;
+
+  await fetch('https://onesignal.com/api/v1/notifications', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: authHeader,
+    },
+    body: JSON.stringify({
+      app_id: 'e07ac1fb-c300-4bc2-9525-6272e0ac7951',
+      headings: { en: `New Voicemail from ${formatPhone(fromPhone)}` },
+      contents: { en: previewText || 'Left a new voicemail in Argus.' },
+      included_segments: ['All'],
+    }),
+  });
+}
+
 export default async function handler(req) {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
@@ -21,31 +53,37 @@ export default async function handler(req) {
     const dialCallStatus = params.get('DialCallStatus');
     const recordingUrl = params.get('RecordingUrl');
     const transcriptionText = params.get('TranscriptionText');
+    const transcriptionStatus = params.get('TranscriptionStatus');
+
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
     // 1. Dial action callback: runs after <Dial> finishes
-    if (dialCallStatus && !recordingUrl) {
+    if (dialCallStatus && !recordingUrl && !transcriptionText) {
       if (dialCallStatus === 'completed') {
-        return xmlResponse('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>');
+        return xmlResponse(
+          '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>'
+        );
       }
 
       const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Say voice="Polly.Matthew-Neural">Hi, you have reached Iron Foot Company. We are currently assisting other customers or on a job site. Please leave a brief message with your name and project details, and Jason will get back to you shortly.</Say>
-  <Record maxLength="120" playBeep="true" trim="trim-silence" transcribe="true" action="https://argus-crm-clean.vercel.app/api/voicemail" method="POST" />
+  <Record maxLength="120" playBeep="true" trim="trim-silence" transcribe="true" transcribeCallback="https://argus-crm-clean.vercel.app/api/voicemail" action="https://argus-crm-clean.vercel.app/api/voicemail" method="POST" />
   <Say voice="Polly.Matthew-Neural">We did not receive a recording. Please feel free to text this number anytime.</Say>
 </Response>`;
 
       return xmlResponse(twiml);
     }
 
-    // 2. Recording / transcription callback: saves voicemail into Supabase messages
-    if (recordingUrl) {
+    // 2. Recording callback: saves voicemail + audio immediately and sends push alert
+    if (recordingUrl && !transcriptionStatus) {
       const fromNumber = params.get('From') || params.get('Caller') || '';
-      const transcription = transcriptionText || 'Audio only (no text detected).';
-      const audioUrl = recordingUrl.endsWith('.mp3') ? recordingUrl : `${recordingUrl}.mp3`;
-
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+      const audioUrl = recordingUrl.endsWith('.mp3')
+        ? recordingUrl
+        : `${recordingUrl}.mp3`;
+      const initialText = transcriptionText || 'Transcribing voicemail...';
 
       if (supabaseUrl && supabaseKey && fromNumber) {
         const supabase = createClient(supabaseUrl, supabaseKey);
@@ -53,14 +91,60 @@ export default async function handler(req) {
           {
             customer_phone: fromNumber,
             direction: 'inbound',
-            body: `Voicemail Transcript:\n"${transcription}"`,
+            body: `Voicemail Transcript:\n"${initialText}"`,
             media_url: audioUrl,
             is_read: false,
           },
         ]);
       }
 
-      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>');
+      await sendOneSignalVoicemailPush(
+        fromNumber,
+        transcriptionText ? transcriptionText : 'Voicemail received — transcribing audio.'
+      );
+
+      return xmlResponse(
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>'
+      );
+    }
+
+    // 3. Delayed transcription callback: updates the saved voicemail row once text is ready
+    if (recordingUrl || transcriptionStatus) {
+      const fromNumber = params.get('From') || params.get('Caller') || '';
+      const audioUrl = recordingUrl
+        ? recordingUrl.endsWith('.mp3')
+          ? recordingUrl
+          : `${recordingUrl}.mp3`
+        : null;
+      const finalText = transcriptionText || 'Audio only (no text detected).';
+
+      if (supabaseUrl && supabaseKey && audioUrl) {
+        const supabase = createClient(supabaseUrl, supabaseKey);
+        await supabase
+          .from('messages')
+          .update({ body: `Voicemail Transcript:\n"${finalText}"` })
+          .eq('media_url', audioUrl);
+      } else if (supabaseUrl && supabaseKey && fromNumber) {
+        const supabase = createClient(supabaseUrl, supabaseKey);
+        const { data: latest } = await supabase
+          .from('messages')
+          .select('id')
+          .eq('customer_phone', fromNumber)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (latest?.id) {
+          await supabase
+            .from('messages')
+            .update({ body: `Voicemail Transcript:\n"${finalText}"` })
+            .eq('id', latest.id);
+        }
+      }
+
+      return xmlResponse(
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>'
+      );
     }
 
     return xmlResponse('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
