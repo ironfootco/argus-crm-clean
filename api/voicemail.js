@@ -20,13 +20,16 @@ function formatPhone(rawPhone = '') {
 
 async function sendOneSignalVoicemailPush(fromPhone, previewText) {
   const oneSignalKey = process.env.ONESIGNAL_REST_API_KEY;
-  if (!oneSignalKey) return;
+  if (!oneSignalKey) {
+    console.warn('ONESIGNAL_REST_API_KEY not found in environment');
+    return;
+  }
 
   const authHeader = oneSignalKey.startsWith('os_v2_')
     ? `Key ${oneSignalKey}`
     : `Basic ${oneSignalKey}`;
 
-  await fetch('https://onesignal.com/api/v1/notifications', {
+  const res = await fetch('https://onesignal.com/api/v1/notifications', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -39,6 +42,11 @@ async function sendOneSignalVoicemailPush(fromPhone, previewText) {
       included_segments: ['All'],
     }),
   });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.error('OneSignal voicemail push failed:', res.status, errText);
+  }
 }
 
 export default async function handler(req) {
@@ -98,10 +106,14 @@ export default async function handler(req) {
         ]);
       }
 
-      await sendOneSignalVoicemailPush(
-        fromNumber,
-        transcriptionText ? transcriptionText : 'Voicemail received — transcribing audio.'
-      );
+      try {
+        await sendOneSignalVoicemailPush(
+          fromNumber,
+          transcriptionText ? transcriptionText : 'Voicemail received — transcribing audio.'
+        );
+      } catch (pushErr) {
+        console.error('Voicemail push error:', pushErr);
+      }
 
       return xmlResponse(
         '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup /></Response>'
