@@ -29,7 +29,7 @@ function PrivacyPolicy() {
       <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20 }}>Last Updated: August 2026</p>
       <strong style={{ color: 'var(--text-main)', fontSize: 15, display: 'block', marginBottom: 6 }}>1. Information Collection & Use</strong>
       <p style={{ fontSize: 14, lineHeight: 1.6, marginTop: 0, marginBottom: 18 }}>We collect customer names, phone numbers, email addresses, and physical property addresses solely for the purpose of scheduling, estimating, and performing handyman, repairs, and property management services.</p>
-      <strong style={{ color: 'var(--text-main)', fontSize: 15, display: 'block', marginBottom: 6 }}>2. Mobile Information Safeguard (A2P Compliance)</strong>
+      <strong style={{ color: 'var(--text-main)', fontSize: 15, display: 1, marginBottom: 6 }}>2. Mobile Information Safeguard (A2P Compliance)</strong>
       <p style={{ fontSize: 14, lineHeight: 1.6, marginTop: 0, marginBottom: 18, background: 'var(--bg-input)', padding: 12, borderRadius: 6, borderLeft: '4px solid var(--primary)' }}><strong>No mobile information will be shared with third parties/affiliates for marketing/promotional purposes.</strong> All the above categories exclude text messaging originator opt-in data and consent; this information will not be shared with any third parties.</p>
       <strong style={{ color: 'var(--text-main)', fontSize: 15, display: 'block', marginBottom: 6 }}>3. SMS Communication & Frequency</strong>
       <p style={{ fontSize: 14, lineHeight: 1.6, marginTop: 0, marginBottom: 18 }}>By booking a service or requesting a quote, you consent to receive operational SMS notifications (such as crew 'En Route' alerts, job completion updates, and appointment reminders). Message frequency varies based on active service jobs. Standard message and data rates may apply.</p>
@@ -64,7 +64,7 @@ export default function App() {
         {/* Public Routes (No login required) */}
         <Route path="/book" element={<PublicBooking />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/cole" element={<ColeSandbox />} />
+        <Route path="/cole" element={<ColeSandbox activeWorker="Jason" />} />
         
         {/* Authenticated CRM Routes */}
         <Route path="/*" element={
@@ -79,7 +79,7 @@ export default function App() {
                 <Route path="/customers/:id" element={<CustomerDetail />} />
                 <Route path="/manager" element={activeWorker === 'Edwin' ? <Navigate to="/" replace /> : <ManagerHub />} />
                 <Route path="/sandbox" element={<DesignSandbox />} />
-                <Route path="/cole" element={<ColeSandbox />} />
+                <Route path="/cole" element={<ColeSandbox activeWorker={activeWorker} />} />
                 <Route path="/inbox" element={<CommunicationHub />} />
                 <Route path="/dialer" element={<Dialer />} />
               </Routes>
