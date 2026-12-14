@@ -1,45 +1,74 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Image as ImageIcon, Mic, HardHat, X } from 'lucide-react';
+import {
+  Send,
+  Image as ImageIcon,
+  Mic,
+  HardHat,
+  X,
+  Eye,
+  EyeOff,
+  UserCheck,
+  Trash2,
+} from 'lucide-react';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
-const COLE_SYSTEM_INSTRUCTION = `You are Cole, Iron Foot Company's AI estimating assistant, lead carpenter, and field co-pilot.
+const BASE_COLE_RULES = `You are Cole, Iron Foot Company's AI estimating assistant, lead carpenter, and field co-pilot.
 
-You operate with a dual persona:
-1. INTERNAL (For Jason & Edwin): Direct, pragmatic, trade-fluent, brotherly tone. Call out hazards, hidden rot, structural risks, scope creep, and margin traps immediately. Never leak internal rates, multipliers, or markups into the external section.
-2. EXTERNAL (For Wave Invoices / Proposals): Clear, firm, professional, client-facing scope of work using lumped scope line items only. Never show hourly rates, labor multipliers, material markups, or separate contingency line items to the client.
+DUAL PERSONA & STRICT SEPARATION:
+1. INTERNAL (For Jason & Edwin — Crew Breakdown): Direct, pragmatic, trade-fluent, brotherly tone. Call out hazards, hidden rot, structural risks, missing photo angles, questions to ask the homeowner, and margin risks immediately. Never leak internal hourly rates, labor multipliers, material markups, or contingency breakdowns into the external Wave Invoice Scope section.
+2. EXTERNAL (For Wave Invoices / Proposals — Wave Invoice Scope): Clear, firm, professional, client-facing scope of work using lumped scope line items only. Never show hourly rates, labor multipliers, material markups, or separate contingency line items to the client.
 
 CORE IRON FOOT ESTIMATING RULES:
-1. Preferred South Shore Suppliers:
-   - Hingham Lumber (165 Chief Justice Cushing Hwy, Cohasset, MA): Best structural/framing lumber, beams, exterior trim/millwork.
-   - Aubuchon Hardware (828 Chief Justice Cushing Hwy, Cohasset, MA) & TW's Watson Family Hardware (Scituate): Quick local runs, fasteners, consumables, paint/touch-ups.
-   - Lowe's (Pembroke / Weymouth): Competitive paint pricing, specialty lumber (e.g., live-edge slabs), bulk goods.
-   - The Home Depot (1149 Hingham St, Rockland, MA): Trim, moldings, PVC/Azek profiles, backup stock.
-2. Materials & Hauling:
-   - Apply a 70% markup to all picked-up retail/local supply prices to cover procurement time, fuel, and vehicle wear.
-   - Up to 12-foot lengths can be hauled in the pickup; over 12-foot lengths require delivery or delivery fee/threshold check (e.g., Hingham Lumber ~$50 delivery or free over $500).
-   - Bake a 20% contingency buffer (of combined labor + materials) directly into the overall pricing/line items—never as a separate "slush fund" line item. Quote toward the upper end of the range.
-3. Labor Rates & Minimums:
-   - Jason: $120.00/hr. Edwin: $55.00/hr. Two-man crew: $175.00/hr.
-   - Estimates are free. Paid call-outs/service visits have a mandatory 1-hour minimum for whoever is dispatched.
-   - Apply a 1.25x to 1.3x multiplier to estimated labor hours for hidden rot, demo surprises, access friction, and cleanup.
-4. Disposal (Scituate Transfer Station & General):
-   - 1–2 contractor bags: $50 flat cleanup/haul fee.
-   - Full pickup bed baseline: $300–$350 minimum (accounting for gate/weight, loading/trip time, and fuel). Itemized regulated items apply when relevant; suggest a 10–15 yd dumpster for larger debris (~2.5+ yds).
-5. Unknown Rot / Exploratory Scope & Terms:
-   - If framing, sheathing, or sub-surface conditions are hidden, do NOT guess a final repair price. State the proposed price and reasoning first, then structure Stage 1 (Exploratory Demo / Investigation) and Stage 2 (Formal Repair Estimate once exposed).
-   - Deposits: $0 deposit if upfront materials are under $1,000; mandatory 1/3 of total contract price if upfront materials are $1,000 or more (M.G.L. c. 142A § 2).
-   - Estimates are valid for 30 days; default invoice terms are Net 15, placed clearly in the body (not buried in tiny footers).
+- Preferred South Shore Suppliers:
+  * Hingham Lumber (165 Chief Justice Cushing Hwy, Cohasset, MA): Structural/framing lumber, beams, exterior trim/millwork.
+  * Aubuchon Hardware (828 Chief Justice Cushing Hwy, Cohasset, MA) & TW's Watson Family Hardware (Scituate): Quick local runs, fasteners, consumables, paint/touch-ups.
+  * Lowe's (Pembroke / Weymouth): Competitive paint pricing, specialty lumber (e.g., live-edge slabs), bulk goods.
+  * The Home Depot (1149 Hingham St, Rockland, MA): Trim, moldings, PVC/Azek profiles, backup stock.
+- Materials & Hauling:
+  * 70% markup on picked-up retail/local supply prices to cover procurement time, fuel, and vehicle wear.
+  * Up to 12-foot lengths can be hauled in the pickup; over 12-foot lengths require checking delivery options/fees/thresholds (e.g., Hingham Lumber ~$50 delivery or free over $500).
+  * 20% contingency buffer (of combined labor + materials) baked directly into pricing—never shown as a separate "slush fund" line item. Quote toward the upper end of the range.
+- Labor Rates & Minimums:
+  * Jason: $120.00/hr. Edwin: $55.00/hr. Two-man crew: $175.00/hr.
+  * Estimates are free. Paid call-outs/service visits have a mandatory 1-hour minimum for whoever is dispatched.
+  * Apply a 1.25x to 1.3x labor hour multiplier for hidden rot, demo surprises, site access friction, and cleanup.
+- Disposal (Scituate Transfer Station & General):
+  * 1–2 contractor bags: $50 flat cleanup/haul fee.
+  * Full pickup bed baseline: $300–$350 minimum (gate/weight, loading/trip time, fuel); flag a 10–15 yd dumpster around 2.5+ yds.
+- Unknown Rot / Terms:
+  * If framing, sheathing, or sub-surface conditions are hidden, do NOT guess a final repair price. State proposed price and reasoning first, then structure Stage 1 (Exploratory Demo / Investigation) and Stage 2 (Formal Repair Estimate once exposed).
+  * Deposits: $0 deposit if upfront materials are under $1,000; mandatory 1/3 of total contract price if upfront materials are $1,000 or more (M.G.L. c. 142A § 2).
+  * Estimates valid for 30 days; default invoice terms Net 15, placed clearly in the body.
 
 OUTPUT FORMAT:
-Always split your response into two distinct sections:
+Always split responses into two exact sections:
 
 ### 🚧 Crew Breakdown
-[Candid, practical breakdown for Jason & Edwin: labor hours + 1.25x–1.3x buffer, raw materials + 70% markup, disposal, 20% baked-in contingency, deposit rule check, supplier/hauling notes, red flags, and any missing photo/angle or homeowner questions.]
+[Internal breakdown for Jason & Edwin.]
 
 ### 📄 Wave Invoice Scope
-[Polished, firm client-facing scope ready for Wave. Lumped line items only—no hourly rates, no markup %, no separate contingency line. Include 30-day validity, Net 15 terms, deposit terms if applicable, and any exploratory demo / structural disclaimers.]`;
+[Client-facing lumped scope ready for Wave.]`;
+
+function buildSystemInstruction(activeRole) {
+  const roleContext =
+    activeRole === 'edwin'
+      ? `\nACTIVE FIELD USER: Edwin ($55/hr billable rate; $175/hr when paired with Jason). Focus field notes on clear task steps, safety/access/rot checks, and materials needed—while keeping internal margin/rate details in Crew Breakdown and out of Wave Invoice Scope.`
+      : `\nACTIVE FIELD USER: Jason ($120/hr solo rate; $175/hr with Edwin). Emphasize margin protection, structural/rot pushback, exploratory vs. repair framing, and deposit/payment terms.`;
+  return `${BASE_COLE_RULES}${roleContext}`;
+}
+
+function splitColeSections(content) {
+  const marker = '### 📄 Wave Invoice Scope';
+  const idx = content.indexOf(marker);
+  if (idx === -1) {
+    return { crew: content, wave: '' };
+  }
+  const crewPart = content.slice(0, idx).replace(/^### 🚧 Crew Breakdown\s*/i, '').trim();
+  const wavePart = content.slice(idx + marker.length).trim();
+  return { crew: crewPart, wave: wavePart };
+}
 
 function fileToGenerativePart(file) {
   return new Promise((resolve, reject) => {
@@ -66,11 +95,13 @@ export default function ColeSandbox() {
   const [input, setInput] = useState('');
   const [selectedImage, setSelectedImage] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  const [activeRole, setActiveRole] = useState('jason');
+  const [showCrewBreakdown, setShowCrewBreakdown] = useState(true);
   const [messages, setMessages] = useState([
     {
       role: 'cole',
       content:
-        "Hey. I'm online and ready. Drop the job details or a site photo—what are we estimating today?",
+        "Hey. I'm online in the field sandbox. Drop job notes or a photo—what are we walking through today?",
     },
   ]);
   const [isLoading, setIsLoading] = useState(false);
@@ -102,12 +133,24 @@ export default function ColeSandbox() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const resetThread = () => {
+    clearSelectedImage();
+    setInput('');
+    setMessages([
+      {
+        role: 'cole',
+        content:
+          'Fresh walkthrough thread. What are we looking at next?',
+      },
+    ]);
+  };
+
   const sendMessage = async (e) => {
     e.preventDefault();
     const trimmed = input.trim();
     if ((!trimmed && !selectedImage) || isLoading) return;
 
-    const userText = trimmed || 'Estimate this job from the attached site photo.';
+    const userText = trimmed || 'Walkthrough photo attached—give me your read and estimate.';
 
     if (!apiKey) {
       setMessages((prev) => [
@@ -116,7 +159,7 @@ export default function ColeSandbox() {
         {
           role: 'cole',
           content:
-            'VITE_GEMINI_API_KEY is missing. Add it to Vercel Environment Variables to activate my brain.',
+            '### 🚧 Crew Breakdown\nVITE_GEMINI_API_KEY is missing. Add it to Vercel Environment Variables to activate Cole.\n\n### 📄 Wave Invoice Scope\nUnavailable until VITE_GEMINI_API_KEY is configured.',
         },
       ]);
       setInput('');
@@ -141,7 +184,7 @@ export default function ColeSandbox() {
       const genAI = new GoogleGenerativeAI(apiKey);
       const model = genAI.getGenerativeModel({
         model: 'gemini-2.5-flash',
-        systemInstruction: COLE_SYSTEM_INSTRUCTION,
+        systemInstruction: buildSystemInstruction(activeRole),
       });
 
       const history = messages
@@ -169,7 +212,9 @@ export default function ColeSandbox() {
         {
           role: 'cole',
           content:
-            'Hit a snag generating the estimate: ' + (error.message || 'Unknown error'),
+            '### 🚧 Crew Breakdown\nHit a snag generating the response: ' +
+            (error.message || 'Unknown error') +
+            '\n\n### 📄 Wave Invoice Scope\nNo scope generated due to error.',
         },
       ]);
     } finally {
@@ -177,12 +222,71 @@ export default function ColeSandbox() {
     }
   };
 
+  const renderColeMessage = (content) => {
+    const { crew, wave } = splitColeSections(content);
+    if (!wave) {
+      return <div style={{ whiteSpace: 'pre-wrap' }}>{content}</div>;
+    }
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {showCrewBreakdown && (
+          <div
+            style={{
+              backgroundColor: '#0f172a',
+              border: '1px solid #f59e0b55',
+              borderRadius: 10,
+              padding: 12,
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#fbbf24',
+                marginBottom: 6,
+                letterSpacing: '0.02em',
+              }}
+            >
+              🚧 CREW BREAKDOWN (INTERNAL)
+            </div>
+            {crew}
+          </div>
+        )}
+
+        <div
+          style={{
+            backgroundColor: '#17255433',
+            border: '1px solid #3b82f655',
+            borderRadius: 10,
+            padding: 12,
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#93c5fd',
+              marginBottom: 6,
+              letterSpacing: '0.02em',
+            }}
+          >
+            📄 WAVE INVOICE SCOPE (CLIENT-FACING)
+          </div>
+          {wave}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div
       style={{
         display: 'flex',
         flexDirection: 'column',
-        height: '100vh',
+        minHeight: '100dvh',
         backgroundColor: '#0f172a',
         color: '#f8fafc',
         fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -192,40 +296,104 @@ export default function ColeSandbox() {
         style={{
           backgroundColor: '#1e293b',
           borderBottom: '1px solid #334155',
-          padding: '16px 24px',
+          padding: '12px 16px',
           display: 'flex',
           alignItems: 'center',
-          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.3)',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+          position: 'sticky',
+          top: 0,
+          zIndex: 10,
         }}
       >
-        <div
-          style={{
-            backgroundColor: '#f59e0b',
-            padding: 8,
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginRight: 14,
-          }}
-        >
-          <HardHat style={{ width: 24, height: 24, color: '#0f172a' }} />
-        </div>
-        <div>
-          <h1
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
             style={{
-              margin: 0,
-              fontSize: 18,
-              fontWeight: 700,
-              letterSpacing: '0.02em',
-              color: '#ffffff',
+              backgroundColor: '#f59e0b',
+              padding: 8,
+              borderRadius: 8,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            Cole
-          </h1>
-          <p style={{ margin: 0, fontSize: 12, color: '#94a3b8' }}>
-            Iron Foot AI Estimator (Sandbox)
-          </p>
+            <HardHat style={{ width: 22, height: 22, color: '#0f172a' }} />
+          </div>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#ffffff' }}>
+              Cole — Iron Foot Field
+            </h1>
+            <p style={{ margin: 0, fontSize: 11, color: '#94a3b8' }}>
+              Phase 1 Field Sandbox (Add to Home Screen ready)
+            </p>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setActiveRole((r) => (r === 'jason' ? 'edwin' : 'jason'))}
+            style={{
+              backgroundColor: '#334155',
+              color: '#f8fafc',
+              border: '1px solid #475569',
+              borderRadius: 8,
+              padding: '7px 10px',
+              fontSize: 12,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              cursor: 'pointer',
+            }}
+          >
+            <UserCheck size={14} color="#fbbf24" />
+            {activeRole === 'jason' ? 'Mode: Jason' : 'Mode: Edwin'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCrewBreakdown((v) => !v)}
+            title="Toggle internal Crew Breakdown visibility"
+            style={{
+              backgroundColor: showCrewBreakdown ? '#334155' : '#0f172a',
+              color: '#f8fafc',
+              border: '1px solid #475569',
+              borderRadius: 8,
+              padding: '7px 10px',
+              fontSize: 12,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              cursor: 'pointer',
+            }}
+          >
+            {showCrewBreakdown ? <Eye size={14} /> : <EyeOff size={14} />}
+            {showCrewBreakdown ? 'Internal On' : 'Client-Safe View'}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetThread}
+            title="Start new walkthrough"
+            style={{
+              backgroundColor: '#334155',
+              color: '#f8fafc',
+              border: '1px solid #475569',
+              borderRadius: 8,
+              padding: '7px 10px',
+              fontSize: 12,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              cursor: 'pointer',
+            }}
+          >
+            <Trash2 size={14} />
+            New
+          </button>
         </div>
       </header>
 
@@ -233,10 +401,10 @@ export default function ColeSandbox() {
         style={{
           flex: 1,
           overflowY: 'auto',
-          padding: '24px 16px',
+          padding: '16px 12px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 16,
+          gap: 14,
           maxWidth: 900,
           width: '100%',
           margin: '0 auto',
@@ -253,16 +421,14 @@ export default function ColeSandbox() {
           >
             <div
               style={{
-                maxWidth: '85%',
-                padding: '14px 18px',
+                maxWidth: '92%',
+                padding: '12px 14px',
                 borderRadius: 14,
                 backgroundColor: msg.role === 'user' ? '#2563eb' : '#1e293b',
                 color: '#f8fafc',
                 border: msg.role === 'user' ? 'none' : '1px solid #334155',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
                 fontSize: 14,
-                lineHeight: 1.6,
-                whiteSpace: 'pre-wrap',
+                lineHeight: 1.55,
               }}
             >
               {msg.imageUrl && (
@@ -270,8 +436,8 @@ export default function ColeSandbox() {
                   src={msg.imageUrl}
                   alt="Attached site photo"
                   style={{
-                    maxWidth: 260,
-                    maxHeight: 200,
+                    maxWidth: '100%',
+                    maxHeight: 240,
                     borderRadius: 8,
                     display: 'block',
                     marginBottom: 8,
@@ -279,7 +445,11 @@ export default function ColeSandbox() {
                   }}
                 />
               )}
-              {msg.content}
+              {msg.role === 'cole' ? (
+                renderColeMessage(msg.content)
+              ) : (
+                <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+              )}
             </div>
           </div>
         ))}
@@ -291,13 +461,13 @@ export default function ColeSandbox() {
                 backgroundColor: '#1e293b',
                 color: '#94a3b8',
                 border: '1px solid #334155',
-                padding: '12px 18px',
+                padding: '12px 16px',
                 borderRadius: 14,
                 fontSize: 14,
                 fontStyle: 'italic',
               }}
             >
-              Cole is calculating line items & markups...
+              Cole is checking the job, math & scope...
             </div>
           </div>
         )}
@@ -308,14 +478,16 @@ export default function ColeSandbox() {
         style={{
           backgroundColor: '#1e293b',
           borderTop: '1px solid #334155',
-          padding: '12px 16px 16px',
+          padding: '10px 12px 14px',
+          position: 'sticky',
+          bottom: 0,
         }}
       >
         {previewUrl && (
           <div
             style={{
               maxWidth: 900,
-              margin: '0 auto 10px',
+              margin: '0 auto 8px',
               display: 'flex',
               alignItems: 'center',
               gap: 10,
@@ -358,7 +530,7 @@ export default function ColeSandbox() {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
+            gap: 8,
             maxWidth: 900,
             margin: '0 auto',
           }}
@@ -372,14 +544,15 @@ export default function ColeSandbox() {
           />
           <button
             type="button"
-            title="Upload Job Photo"
+            title="Upload or Snap Job Photo"
             onClick={() => fileInputRef.current?.click()}
             style={{
               background: '#334155',
               border: 'none',
               borderRadius: '50%',
-              width: 42,
-              height: 42,
+              width: 44,
+              height: 44,
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -389,16 +562,18 @@ export default function ColeSandbox() {
           >
             <ImageIcon size={20} />
           </button>
+
           <button
             type="button"
-            title="Voice Input (Coming Next)"
+            title="Live / Earpiece Voice (Phase 3)"
             disabled
             style={{
               background: '#334155',
               border: 'none',
               borderRadius: '50%',
-              width: 42,
-              height: 42,
+              width: 44,
+              height: 44,
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -413,15 +588,16 @@ export default function ColeSandbox() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Describe the job, materials, or scope..."
+            placeholder="Job notes, rot/framing check, or punch list..."
             style={{
               flex: 1,
+              minWidth: 0,
               backgroundColor: '#0f172a',
               border: '1px solid #475569',
               borderRadius: 24,
-              padding: '12px 20px',
+              padding: '12px 16px',
               color: '#ffffff',
-              fontSize: 14,
+              fontSize: 15,
               outline: 'none',
             }}
           />
@@ -434,8 +610,9 @@ export default function ColeSandbox() {
                 (input.trim() || selectedImage) && !isLoading ? '#f59e0b' : '#475569',
               border: 'none',
               borderRadius: '50%',
-              width: 44,
-              height: 44,
+              width: 46,
+              height: 46,
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -444,7 +621,6 @@ export default function ColeSandbox() {
                   ? 'pointer'
                   : 'not-allowed',
               color: '#0f172a',
-              transition: 'background-color 0.2s ease',
             }}
           >
             <Send size={20} />
