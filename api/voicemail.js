@@ -27,31 +27,44 @@ async function sendOneSignalVoicemailPush(fromPhone, previewText) {
   const oneSignalKey = cleanValue(process.env.ONESIGNAL_REST_API_KEY);
   const appId =
     cleanValue(process.env.ONESIGNAL_APP_ID) ||
-    '4be1439f-e193-4295-a1d3-be04fb1143e1';
+    'e07ab1fb-c308-4bc7-9555-6172a01ac793';
 
-  if (!oneSignalKey) {
-    console.warn('ONESIGNAL_REST_API_KEY not found in environment');
+  if (!oneSignalKey || !appId) {
+    console.warn('Missing ONESIGNAL_REST_API_KEY or ONESIGNAL_APP_ID in environment');
     return;
   }
 
-  const res = await fetch('https://onesignal.com/api/v1/notifications', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Basic ${oneSignalKey}`,
-    },
-    body: JSON.stringify({
-      app_id: appId,
-      headings: { en: `New Voicemail from ${formatPhone(fromPhone)}` },
-      contents: { en: previewText || 'Left a new voicemail in Argus.' },
-      included_segments: ['All'],
-    }),
-  });
+  const authCandidates = oneSignalKey.startsWith('os_v2_')
+    ? [`Key ${oneSignalKey}`, `Basic ${oneSignalKey}`]
+    : [`Basic ${oneSignalKey}`, `Key ${oneSignalKey}`];
 
-  if (!res.ok) {
-    const errText = await res.text();
-    console.warn('OneSignal voicemail push skipped/failed:', res.status, errText);
+  for (const authHeader of authCandidates) {
+    const res = await fetch('https://onesignal.com/api/v1/notifications', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authHeader,
+      },
+      body: JSON.stringify({
+        app_id: appId,
+        headings: { en: `New Voicemail from ${formatPhone(fromPhone)}` },
+        contents: { en: previewText || 'Left a new voicemail in Argus.' },
+        included_segments: ['All'],
+      }),
+    });
+
+    if (res.ok) {
+      return;
+    }
+
+    if (res.status !== 401 && res.status !== 403) {
+      const errText = await res.text();
+      console.warn('OneSignal voicemail push non-ok:', res.status, errText);
+      return;
+    }
   }
+
+  console.warn('OneSignal voicemail push skipped/failed: check ONESIGNAL_APP_ID and ONESIGNAL_REST_API_KEY');
 }
 
 export default async function handler(req) {
