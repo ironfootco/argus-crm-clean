@@ -19,21 +19,17 @@ function formatPhone(rawPhone = '') {
 }
 
 async function sendOneSignalVoicemailPush(fromPhone, previewText) {
-  const oneSignalKey = process.env.ONESIGNAL_REST_API_KEY;
+  const oneSignalKey = process.env.ONESIGNAL_REST_API_KEY?.trim();
   if (!oneSignalKey) {
     console.warn('ONESIGNAL_REST_API_KEY not found in environment');
     return;
   }
 
-  const authHeader = oneSignalKey.startsWith('os_v2_')
-    ? `Key ${oneSignalKey}`
-    : `Basic ${oneSignalKey}`;
-
   const res = await fetch('https://onesignal.com/api/v1/notifications', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: authHeader,
+      Authorization: `Basic ${oneSignalKey}`,
     },
     body: JSON.stringify({
       app_id: 'e07ac1fb-c300-4bc2-9525-6272e0ac7951',
