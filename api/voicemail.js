@@ -18,8 +18,17 @@ function formatPhone(rawPhone = '') {
   return rawPhone;
 }
 
+function cleanValue(raw) {
+  if (!raw) return '';
+  return raw.trim().replace(/^["']|["']$/g, '');
+}
+
 async function sendOneSignalVoicemailPush(fromPhone, previewText) {
-  const oneSignalKey = process.env.ONESIGNAL_REST_API_KEY?.trim();
+  const oneSignalKey = cleanValue(process.env.ONESIGNAL_REST_API_KEY);
+  const appId =
+    cleanValue(process.env.ONESIGNAL_APP_ID) ||
+    '4be1439f-e193-4295-a1d3-be04fb1143e1';
+
   if (!oneSignalKey) {
     console.warn('ONESIGNAL_REST_API_KEY not found in environment');
     return;
@@ -32,7 +41,7 @@ async function sendOneSignalVoicemailPush(fromPhone, previewText) {
       Authorization: `Basic ${oneSignalKey}`,
     },
     body: JSON.stringify({
-      app_id: 'e07ac1fb-c300-4bc2-9525-6272e0ac7951',
+      app_id: appId,
       headings: { en: `New Voicemail from ${formatPhone(fromPhone)}` },
       contents: { en: previewText || 'Left a new voicemail in Argus.' },
       included_segments: ['All'],
@@ -41,7 +50,7 @@ async function sendOneSignalVoicemailPush(fromPhone, previewText) {
 
   if (!res.ok) {
     const errText = await res.text();
-    console.error('OneSignal voicemail push failed:', res.status, errText);
+    console.warn('OneSignal voicemail push skipped/failed:', res.status, errText);
   }
 }
 
@@ -56,6 +65,7 @@ export default async function handler(req) {
 
     const dialCallStatus = params.get('DialCallStatus');
     const recordingUrl = params.get('RecordingUrl');
+    const recordingStatus = params.get('RecordingStatus');
     const transcriptionText = params.get('TranscriptionText');
     const transcriptionStatus = params.get('TranscriptionStatus');
 
@@ -81,34 +91,41 @@ export default async function handler(req) {
       return xmlResponse(twiml);
     }
 
-    // 2. Recording callback: saves voicemail + audio immediately and sends push alert
-    if (recordingUrl && !transcriptionStatus) {
+    // 2. Transcription callback: updates existing recording row once text is ready
+    if (transcriptionStatus || (transcriptionText && !recordingStatus)) {
       const fromNumber = params.get('From') || params.get('Caller') || '';
-      const audioUrl = recordingUrl.endsWith('.mp3')
-        ? recordingUrl
-        : `${recordingUrl}.mp3`;
-      const initialText = transcriptionText || 'Transcribing voicemail...';
+      const rawRecUrl = params.get('RecordingUrl');
+      const audioUrl = rawRecUrl
+        ? rawRecUrl.endsWith('.mp3')
+          ? rawRecUrl
+          : `${rawRecUrl}.mp3`
+        : null;
+      const finalText = transcriptionText || 'Audio only (no text detected).';
 
-      if (supabaseUrl && supabaseKey && fromNumber) {
+      if (supabaseUrl && supabaseKey) {
         const supabase = createClient(supabaseUrl, supabaseKey);
-        await supabase.from('messages').insert([
-          {
-            customer_phone: fromNumber,
-            direction: 'inbound',
-            body: `Voicemail Transcript:\n"${initialText}"`,
-            media_url: audioUrl,
-            is_read: false,
-          },
-        ]);
-      }
 
-      try {
-        await sendOneSignalVoicemailPush(
-          fromNumber,
-          transcriptionText ? transcriptionText : 'Voicemail received — transcribing audio.'
-        );
-      } catch (pushErr) {
-        console.error('Voicemail push error:', pushErr);
+        if (audioUrl) {
+          await supabase
+            .from('messages')
+            .update({ body: `Voicemail Transcript:\n"${finalText}"` })
+            .eq('media_url', audioUrl);
+        } else if (fromNumber) {
+          const { data: latest } = await supabase
+            .from('messages')
+            .select('id')
+            .eq('customer_phone', fromNumber)
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (latest?.id) {
+            await supabase
+              .from('messages')
+              .update({ body: `Voicemail Transcript:\n"${finalText}"` })
+              .eq('id', latest.id);
+          }
+        }
       }
 
       return xmlResponse(
@@ -116,37 +133,41 @@ export default async function handler(req) {
       );
     }
 
-    // 3. Delayed transcription callback: updates the saved voicemail row once text is ready
-    if (recordingUrl || transcriptionStatus) {
+    // 3. Recording callback: insert once per recording URL and send push alert
+    if (recordingUrl) {
       const fromNumber = params.get('From') || params.get('Caller') || '';
-      const audioUrl = recordingUrl
-        ? recordingUrl.endsWith('.mp3')
-          ? recordingUrl
-          : `${recordingUrl}.mp3`
-        : null;
-      const finalText = transcriptionText || 'Audio only (no text detected).';
+      const audioUrl = recordingUrl.endsWith('.mp3')
+        ? recordingUrl
+        : `${recordingUrl}.mp3`;
+      const initialText = transcriptionText || 'Audio only (no text detected).';
 
-      if (supabaseUrl && supabaseKey && audioUrl) {
+      if (supabaseUrl && supabaseKey && fromNumber) {
         const supabase = createClient(supabaseUrl, supabaseKey);
-        await supabase
-          .from('messages')
-          .update({ body: `Voicemail Transcript:\n"${finalText}"` })
-          .eq('media_url', audioUrl);
-      } else if (supabaseUrl && supabaseKey && fromNumber) {
-        const supabase = createClient(supabaseUrl, supabaseKey);
-        const { data: latest } = await supabase
+
+        const { data: existing } = await supabase
           .from('messages')
           .select('id')
-          .eq('customer_phone', fromNumber)
-          .order('id', { ascending: false })
+          .eq('media_url', audioUrl)
           .limit(1)
           .maybeSingle();
 
-        if (latest?.id) {
-          await supabase
-            .from('messages')
-            .update({ body: `Voicemail Transcript:\n"${finalText}"` })
-            .eq('id', latest.id);
+        if (!existing?.id) {
+          await supabase.from('messages').insert([
+            {
+              customer_phone: fromNumber,
+              direction: 'inbound',
+              body: `Voicemail Transcript:\n"${initialText}"`,
+              media_url: audioUrl,
+              is_read: false,
+            },
+          ]);
+
+          await sendOneSignalVoicemailPush(
+            fromNumber,
+            transcriptionText
+              ? transcriptionText
+              : 'New voicemail received in Argus.'
+          );
         }
       }
 
