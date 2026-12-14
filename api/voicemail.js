@@ -30,7 +30,7 @@ export default async function handler(req) {
 
       const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Matthew-Neural">Hi, you have reached Iron Foot Company. Jason is currently on a job site or with a client, so please leave a brief message with your name and project details after the tone and he will get back to you shortly.</Say>
+  <Say voice="Polly.Matthew-Neural">Hi, you have reached Iron Foot Company. We are currently assisting other customers or on a job site. Please leave a brief message with your name and project details, and Jason will get back to you shortly.</Say>
   <Record maxLength="120" playBeep="true" trim="trim-silence" transcribe="true" action="https://argus-crm-clean.vercel.app/api/voicemail" method="POST" />
   <Say voice="Polly.Matthew-Neural">We did not receive a recording. Please feel free to text this number anytime.</Say>
 </Response>`;
@@ -45,7 +45,7 @@ export default async function handler(req) {
       const audioUrl = recordingUrl.endsWith('.mp3') ? recordingUrl : `${recordingUrl}.mp3`;
 
       const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 
       if (supabaseUrl && supabaseKey && fromNumber) {
         const supabase = createClient(supabaseUrl, supabaseKey);
