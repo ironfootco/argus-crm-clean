@@ -7,6 +7,12 @@ export default function SmsChat({ customerId, customerPhone }) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [workerPhone, setWorkerPhone] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    const saved = localStorage.getItem('argus_user');
+    if (saved && saved.toLowerCase().includes('edwin')) return 'Edwin';
+    if (saved && saved.toLowerCase().includes('jason')) return 'Jason';
+    return 'Jason';
+  });
   
   // MMS State
   const [attachment, setAttachment] = useState(null);
@@ -53,7 +59,46 @@ export default function SmsChat({ customerId, customerPhone }) {
   const [newContact, setNewContact] = useState({ name: '', phone: '', email: '', address: '' });
   const [savingContact, setSavingContact] = useState(false);
 
-  const currentUser = localStorage.getItem('argus_user') || 'Jason'; 
+  const resolveWorkerFromAuth = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const email = session?.user?.email?.toLowerCase() || '';
+      if (email.includes('edwin')) {
+        setCurrentUser('Edwin');
+        localStorage.setItem('argus_user', 'Edwin');
+        return 'Edwin';
+      }
+      if (email.includes('jason')) {
+        setCurrentUser('Jason');
+        localStorage.setItem('argus_user', 'Jason');
+        return 'Jason';
+      }
+      const saved = localStorage.getItem('argus_user');
+      if (saved && saved.toLowerCase().includes('edwin')) {
+        setCurrentUser('Edwin');
+        return 'Edwin';
+      }
+      setCurrentUser('Jason');
+      return 'Jason';
+    } catch (_) {
+      return currentUser;
+    }
+  };
+
+  useEffect(() => {
+    resolveWorkerFromAuth();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email?.toLowerCase() || '';
+      if (email.includes('edwin')) {
+        setCurrentUser('Edwin');
+        localStorage.setItem('argus_user', 'Edwin');
+      } else if (email.includes('jason')) {
+        setCurrentUser('Jason');
+        localStorage.setItem('argus_user', 'Jason');
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     setMessages([]);
@@ -66,7 +111,7 @@ export default function SmsChat({ customerId, customerPhone }) {
     } else {
       setLoading(false);
     }
-  }, [safeCustomerPhone]);
+  }, [safeCustomerPhone, currentUser]);
 
   const openSaveModal = () => {
     const formattedPhone = formatArgusPhone(safeCustomerPhone);
@@ -76,7 +121,8 @@ export default function SmsChat({ customerId, customerPhone }) {
 
   const fetchWorkerPhone = async () => {
     try {
-      const { data } = await supabase.from('team_members').select('phone').eq('name', currentUser).single();
+      const activeSender = await resolveWorkerFromAuth();
+      const { data } = await supabase.from('team_members').select('phone').ilike('name', activeSender).maybeSingle();
       if (data?.phone) setWorkerPhone(String(data.phone));
     } catch (e) { console.error("Worker phone fetch error:", e); }
   };
@@ -123,7 +169,8 @@ export default function SmsChat({ customerId, customerPhone }) {
 
   const handleClickToCall = async () => {
     if (!safeCustomerPhone) return alert("No customer phone number saved.");
-    if (!workerPhone) return alert(`We could not find a phone number for ${currentUser}.`);
+    const activeSender = await resolveWorkerFromAuth();
+    if (!workerPhone) return alert(`We could not find a phone number for ${activeSender}.`);
     
     const cCore = safeCustomerPhone.replace(/\D/g, '').slice(-10);
     const wCore = workerPhone.replace(/\D/g, '').slice(-10);
@@ -155,11 +202,12 @@ export default function SmsChat({ customerId, customerPhone }) {
   };
 
   const sendOutbound = async (text, mediaUrl = null) => {
+    const activeSender = await resolveWorkerFromAuth();
     const coreNumber = safeCustomerPhone.replace(/\D/g, '').slice(-10);
     const response = await fetch('/api/outbound', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: `+1${coreNumber}`, body: text, sender_name: currentUser, mediaUrl })
+      body: JSON.stringify({ to: `+1${coreNumber}`, body: text, sender_name: activeSender, mediaUrl })
     });
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
