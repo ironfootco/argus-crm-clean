@@ -86,10 +86,11 @@ export default async function handler(req, res) {
     try {
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers.host;
-      await fetch(`${protocol}://${host}/api/waveTest`, {
+      await fetch(`${protocol}://${host}/api/wavesync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'public_booking_estimate',
           jobTitle: autoTitle,
           quotedPrice: 0,
           notes: `Project Details: ${description}`,
@@ -111,8 +112,9 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: '🚨 New Website Lead!',
-          message: `${fullName} just requested a quote in ${city || 'your area'}.`
+          type: 'website_lead',
+          name: fullName,
+          city: city || ''
         })
       });
     } catch (pushErr) {

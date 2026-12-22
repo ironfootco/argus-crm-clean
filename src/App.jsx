@@ -15,7 +15,6 @@ import Customers from './pages/Customers';
 import CustomerDetail from './pages/CustomerDetail';
 import AllJobs from './pages/AllJobs';
 import ManagerHub from './pages/ManagerHub';
-import DesignSandbox from './pages/DesignSandbox';
 import CommunicationHub from './pages/CommunicationHub';
 
 // Components
@@ -83,7 +82,6 @@ export default function App() {
                 <Route path="/customers" element={<Customers activeWorker={activeWorker} />} />
                 <Route path="/customers/:id" element={<CustomerDetail />} />
                 <Route path="/manager" element={activeWorker === 'Edwin' ? <Navigate to="/" replace /> : <ManagerHub />} />
-                <Route path="/sandbox" element={<DesignSandbox />} />
                 <Route path="/inbox" element={<CommunicationHub />} />
                 <Route path="/dialer" element={<Dialer />} />
               </Routes>
