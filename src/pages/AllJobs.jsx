@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
@@ -63,7 +64,7 @@ export default function AllJobs() {
     setSyncStatus('Fetching active estimates from Wave...');
 
     try {
-      const res = await fetch('/api/syncWaveEstimates');
+      const res = await authFetch('/api/syncWaveEstimates');
       const result = await res.json();
 
       if (!result.success) {

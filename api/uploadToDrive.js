@@ -1,7 +1,9 @@
+import { requireAuth } from './_auth.js';
 import { google } from 'googleapis';
 import { Readable } from 'stream';
 
 export default async function handler(req, res) {
+  if (!(await requireAuth(req))) return res.status(401).json({ error: 'Unauthorized' });
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }

@@ -1,3 +1,4 @@
+import { requireAuth } from './_auth.js';
 import twilio from 'twilio';
 
 // Phone directory for team members
@@ -7,6 +8,7 @@ const CREW_PHONE_DIRECTORY = {
 };
 
 export default async function handler(req, res) {
+  if (!(await requireAuth(req))) return res.status(401).json({ error: 'Unauthorized' });
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }

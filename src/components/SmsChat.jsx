@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
@@ -129,7 +130,7 @@ export default function SmsChat({ customerId, customerPhone }) {
     const wCore = workerPhone.replace(/\D/g, '').slice(-10);
 
     try {
-      const res = await fetch('/api/call', {
+      const res = await authFetch('/api/call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customerNumber: `+1${cCore}`, workerNumber: `+1${wCore}` })
@@ -156,7 +157,7 @@ export default function SmsChat({ customerId, customerPhone }) {
 
   const sendOutbound = async (text, mediaUrl = null) => {
     const coreNumber = safeCustomerPhone.replace(/\D/g, '').slice(-10);
-    const response = await fetch('/api/outbound', {
+    const response = await authFetch('/api/outbound', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ to: `+1${coreNumber}`, body: text, sender_name: currentUser, mediaUrl })
@@ -232,7 +233,7 @@ export default function SmsChat({ customerId, customerPhone }) {
       if (dbError) throw dbError;
 
       // 2. Sync to Wave via unified route
-      const waveRes = await fetch('/api/wavesync', {
+      const waveRes = await authFetch('/api/wavesync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

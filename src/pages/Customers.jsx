@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useNavigate } from 'react-router-dom';
@@ -69,7 +70,7 @@ export default function Customers() {
     if (cCore.length !== 10) return alert("Invalid customer phone number.");
 
     try {
-      const res = await fetch('/api/call', {
+      const res = await authFetch('/api/call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +98,7 @@ export default function Customers() {
       const fullName = `${jobModalCustomer.first_name || ''} ${jobModalCustomer.last_name || ''}`.trim();
       
       // Send directly to Wave API to create a draft estimate (Skips local Supabase job creation)
-      const waveRes = await fetch('/api/wavesync', {
+      const waveRes = await authFetch('/api/wavesync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
