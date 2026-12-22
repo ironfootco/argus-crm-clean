@@ -100,11 +100,19 @@ export default async function handler(req, res) {
 
     let addressInput = null;
     if (customerAddress && typeof customerAddress === 'string' && customerAddress.trim()) {
+      // Canonical Argus format: "street, unit?, city, ST zip" (legacy records
+      // may split state/zip into separate parts). City is the part before the
+      // state/zip tail, NOT parts[1] (which is the unit when one exists).
       const parts = customerAddress.split(',').map(s => s.trim()).filter(Boolean);
       const zipMatch = customerAddress.match(/\b\d{5}\b/);
-      addressInput = { countryCode: "US", provinceCode: "US-MA" };
+      const tail = parts.slice(1).join(' ');
+      const stateMatch = tail.match(/\b([A-Za-z]{2})\s+\d{5}\b/) || tail.match(/,?\s*([A-Za-z]{2})\s*$/);
+      const stateCode = stateMatch ? stateMatch[1].toUpperCase() : 'MA';
+      addressInput = { countryCode: "US", provinceCode: `US-${stateCode}` };
       if (parts.length > 0) addressInput.addressLine1 = parts[0];
-      if (parts.length > 1) addressInput.city = parts[1].replace(/\b\d{5}\b/g, '').trim();
+      const middle = parts.slice(1).filter(p => !/^\d{5}$/.test(p) && !/^[A-Za-z]{2}(\s+\d{5})?$/.test(p));
+      if (middle.length > 1) addressInput.addressLine2 = middle.slice(0, -1).join(', ');
+      if (middle.length > 0) addressInput.city = middle[middle.length - 1].replace(/\b\d{5}\b/g, '').trim();
       if (zipMatch) addressInput.postalCode = zipMatch[0];
     }
 

@@ -2,6 +2,7 @@ import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
+import { formatAddress } from '../lib/address';
 
 export default function AllJobs() {
   const navigate = useNavigate();
@@ -102,7 +103,7 @@ export default function AllJobs() {
 
           if (!customerId) {
             const addr = custNode.address || {};
-            const fullAddr = [addr.addressLine1, addr.addressLine2, addr.city, addr.province?.code?.replace('US-', ''), addr.postalCode].filter(Boolean).join(', ');
+            const fullAddr = formatAddress({ street: addr.addressLine1, unit: addr.addressLine2, city: addr.city, state: addr.province?.code?.replace('US-', ''), zip: addr.postalCode });
             
             const { data: newCust } = await supabase.from('customers').insert([{
               first_name: fn || 'Client',

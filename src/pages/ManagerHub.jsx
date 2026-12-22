@@ -1,6 +1,7 @@
 import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { formatAddress, parseAddress } from '../lib/address';
 
 const getWeekKey = (dateString) => {
   const date = new Date(dateString);
@@ -116,7 +117,7 @@ export default function ManagerHub() {
 
           if (!customerId) {
             const addr = custNode.address || {};
-            const fullAddr = [addr.addressLine1, addr.addressLine2, addr.city, addr.province?.code?.replace('US-', ''), addr.postalCode].filter(Boolean).join(', ');
+            const fullAddr = formatAddress({ street: addr.addressLine1, unit: addr.addressLine2, city: addr.city, state: addr.province?.code?.replace('US-', ''), zip: addr.postalCode });
             
             const { data: newCust } = await supabase.from('customers').insert([{
               first_name: fn || 'Client',
@@ -261,7 +262,7 @@ export default function ManagerHub() {
     e.preventDefault();
     setSavingJob(true);
 
-    const fullAddress = [editStreet, editUnit, editCity, editState ? `${editState} ${editZip}`.trim() : editZip].filter(Boolean).join(', ');
+    const fullAddress = formatAddress({ street: editStreet, unit: editUnit, city: editCity, state: editState, zip: editZip });
 
     const { error: jobError } = await supabase.from('jobs').update({
         title: editingJob.title, service_type: editingJob.service_type, quoted_price: parseFloat(editingJob.quoted_price) || 0,
@@ -442,14 +443,9 @@ export default function ManagerHub() {
                           const customerInfo = customers[job.customer_id];
                           setEditCustomerForm(customerInfo || { first_name: '', last_name: '', phone: '', email: '', address: '', sms_opt_in: true });
                           
-                          const addressToParse = customerInfo?.address || '';
-                          if (addressToParse) {
-                            const parts = addressToParse.split(',').map(p => p.trim());
-                            if (parts.length === 1) { setEditStreet(parts[0]); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip('');
-                            } else if (parts.length === 3) { setEditStreet(parts[0]); setEditCity(parts[1]); const sz = parts[2].split(' '); setEditState(sz[0] || 'MA'); setEditZip(sz[1] || ''); setEditUnit('');
-                            } else if (parts.length >= 4) { setEditStreet(parts[0]); setEditUnit(parts[1]); setEditCity(parts[2]); const sz = parts[3].split(' '); setEditState(sz[0] || 'MA'); setEditZip(sz[1] || '');
-                            } else { setEditStreet(addressToParse); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip(''); }
-                          } else { setEditStreet(''); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip(''); }
+                          const parsedAddr = parseAddress(customerInfo?.address || '');
+                          setEditStreet(parsedAddr.street); setEditUnit(parsedAddr.unit); setEditCity(parsedAddr.city);
+                          setEditState(parsedAddr.state || 'MA'); setEditZip(parsedAddr.zip);
                         }} 
                         style={{ background: 'var(--primary)', color: 'var(--primary-text)', border: 'none', padding: '8px 14px', borderRadius: 4, fontWeight: 'bold', cursor: 'pointer', fontSize: 13 }}
                       >

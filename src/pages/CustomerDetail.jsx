@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import SmsChat from '../components/SmsChat';
+import PropertyMap from '../components/PropertyMap';
+import { normalizeAddress } from '../lib/address';
 
 const formatPhoneNumber = (value) => {
   if (!value) return '';
@@ -83,7 +85,7 @@ export default function CustomerDetail() {
       last_name: lastName,
       phone: formatPhoneNumber(phone),
       email: email,
-      address: address
+      address: normalizeAddress(address)
     };
 
     const { error } = await supabase
@@ -179,6 +181,8 @@ export default function CustomerDetail() {
           </button>
         </div>
       </div>
+
+      {customer.address && <PropertyMap address={customer.address} height={220} />}
 
       {/* Primary Customer Profile Card */}
       <div style={{ background: 'var(--bg-card)', padding: 20, borderRadius: 10, border: '2px solid var(--border-color)', color: 'var(--text-main)' }}>

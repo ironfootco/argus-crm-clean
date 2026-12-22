@@ -26,7 +26,8 @@ export default async function handler(req, res) {
 
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
-    const fullAddress = [streetAddress, unit, city, state, zip].filter(Boolean).join(', ');
+    const stateZip = [state, zip].filter(Boolean).join(' ');
+    const fullAddress = [streetAddress, unit, city, stateZip].filter(Boolean).join(', ');
     const fullName = `${firstName} ${lastName}`.trim() || 'Website Customer';
     let customerId;
 
