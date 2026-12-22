@@ -108,10 +108,11 @@ export default function PublicBooking() {
       if (jobError) throw jobError;
 
       try {
-        const waveRes = await fetch('/api/waveTest', {
+        const waveRes = await fetch('/api/wavesync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            action: 'public_booking_estimate',
             jobTitle: autoTitle,
             quotedPrice: 0,
             notes: `Project Details: ${projectNotes}`,
