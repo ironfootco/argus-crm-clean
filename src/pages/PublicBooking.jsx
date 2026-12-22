@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { formatAddress } from '../lib/address';
 
 export default function PublicBooking() {
   const [step, setStep] = useState(2); 
@@ -57,7 +58,7 @@ export default function PublicBooking() {
 
     try {
       let customerId;
-      const fullAddress = [street, unit, city, 'MA', zip].filter(Boolean).join(', ');
+      const fullAddress = formatAddress({ street, unit, city, state: 'MA', zip });
 
       const { data: existingCust, error: selectErr } = await supabase
         .from('customers')

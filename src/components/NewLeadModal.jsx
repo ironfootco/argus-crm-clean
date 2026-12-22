@@ -1,6 +1,7 @@
 import { authFetch } from '../lib/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { formatAddress, placeToAddressParts, loadGooglePlaces } from '../lib/address';
 
 const formatPhoneForWave = (phoneStr) => {
   if (!phoneStr) return '';
@@ -34,6 +35,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [street, setStreet] = useState('');
+  const [unit, setUnit] = useState('');
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [zip, setZip] = useState('');
@@ -50,24 +52,27 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
   useEffect(() => { if (isOpen) fetchCustomers(); }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && !selectedCustomerId && streetInputRef.current && window.google?.maps?.places) {
-      const autocomplete = new window.google.maps.places.Autocomplete(streetInputRef.current, { types: ['address'], componentRestrictions: { country: 'us' } });
-      autocomplete.addListener('place_changed', () => {
-        const place = autocomplete.getPlace();
-        if (!place.address_components) return;
-        let streetNumber = ''; let route = ''; let townCity = ''; let stateCode = ''; let postalCode = '';
-        place.address_components.forEach(component => {
-          const types = component.types;
-          if (types.includes('street_number')) streetNumber = component.long_name;
-          if (types.includes('route')) route = component.long_name;
-          if (types.includes('locality')) townCity = component.long_name;
-          if (types.includes('administrative_area_level_1')) stateCode = component.short_name;
-          if (types.includes('postal_code')) postalCode = component.long_name;
-        });
-        setStreet(`${streetNumber} ${route}`.trim() || place.name || '');
-        setCity(townCity); setState(stateCode); setZip(postalCode);
+    if (!isOpen || selectedCustomerId) return;
+    let cancelled = false;
+    let listener = null;
+    loadGooglePlaces().then((ready) => {
+      if (cancelled || !ready || !streetInputRef.current) return;
+      const autocomplete = new window.google.maps.places.Autocomplete(streetInputRef.current, {
+        types: ['address'],
+        componentRestrictions: { country: 'us' },
+        fields: ['address_components', 'name'],
       });
-    }
+      listener = autocomplete.addListener('place_changed', () => {
+        const parts = placeToAddressParts(autocomplete.getPlace());
+        if (!parts.street && !parts.city) return;
+        setStreet(parts.street); setUnit(parts.unit);
+        setCity(parts.city); setState(parts.state); setZip(parts.zip);
+      });
+    });
+    return () => {
+      cancelled = true;
+      if (listener && window.google?.maps?.event) window.google.maps.event.removeListener(listener);
+    };
   }, [isOpen, selectedCustomerId]);
 
   const fetchCustomers = async () => {
@@ -92,7 +97,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
   const handleCustomerSelect = (id) => {
     setSelectedCustomerId(id);
     if (!id) {
-      setFirstName(''); setLastName(''); setPhone(''); setEmail(''); setAddress(''); setStreet(''); setCity(''); setState(''); setZip(''); setSmsOptIn(true);
+      setFirstName(''); setLastName(''); setPhone(''); setEmail(''); setAddress(''); setStreet(''); setUnit(''); setCity(''); setState(''); setZip(''); setSmsOptIn(true);
       return;
     }
     const cust = customers.find(c => c.id === id);
@@ -127,7 +132,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
     setLoading(true);
 
     let customerId = selectedCustomerId;
-    const fullAddress = selectedCustomerId ? address : [street, city, state ? `${state} ${zip}`.trim() : zip].filter(Boolean).join(', ');
+    const fullAddress = selectedCustomerId ? address : formatAddress({ street, unit, city, state, zip });
 
     // 1. Save or Update Customer Profile
     if (!customerId) {
@@ -199,7 +204,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
     setLoading(false); 
     onLeadCreated(); 
     onClose();
-    setSelectedCustomerId(''); setFirstName(''); setLastName(''); setPhone(''); setEmail(''); setAddress(''); setStreet(''); setCity(''); setState(''); setZip(''); setSiteNotes(''); setQuotedPrice(''); setSmsOptIn(true);
+    setSelectedCustomerId(''); setFirstName(''); setLastName(''); setPhone(''); setEmail(''); setAddress(''); setStreet(''); setUnit(''); setCity(''); setState(''); setZip(''); setSiteNotes(''); setQuotedPrice(''); setSmsOptIn(true);
   };
 
   if (!isOpen) return null;
@@ -286,6 +291,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
           ) : (
             <>
               <input ref={streetInputRef} placeholder="🔍 Type Street Address" value={street} onChange={e => setStreet(e.target.value)} style={{ padding: 10, borderRadius: 6, border: '1.5px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-main)', fontSize: 15, boxSizing: 'border-box', width: '100%' }} />
+              <input placeholder="Apt / Unit (optional)" value={unit} onChange={e => setUnit(e.target.value)} style={{ padding: 10, borderRadius: 6, border: '1.5px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-main)', fontSize: 15, boxSizing: 'border-box', width: '100%' }} />
               <input placeholder="Town / City" value={city} onChange={e => setCity(e.target.value)} style={{ padding: 10, borderRadius: 6, border: '1.5px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-main)', fontSize: 15, boxSizing: 'border-box', width: '100%' }} />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, width: '100%', boxSizing: 'border-box' }}>
                 <input placeholder="State" value={state} onChange={e => setState(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1.5px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-main)', fontSize: 15, boxSizing: 'border-box' }} />

@@ -2,8 +2,9 @@ import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
+import PropertyMap from '../components/PropertyMap';
+import { parseAddress, formatAddress } from '../lib/address';
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyAzDxcRibWvd8rcIF11nK9MFU8-fARac1M";
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -27,7 +28,6 @@ export default function JobDetail() {
   const [stitchedPreview, setStitchedPreview] = useState(null);
   const [savingStitch, setSavingStitch] = useState(false);
 
-  const [headerView, setHeaderView] = useState('street');
 
   const [editingJob, setEditingJob] = useState(false);
   const [editForm, setEditForm] = useState(null);
@@ -110,18 +110,9 @@ export default function JobDetail() {
   const handleOpenEditModal = () => {
     setEditForm({ ...job });
     setEditCustomerForm(customer ? { ...customer } : null);
-    if (customer?.address) {
-      const parts = customer.address.split(',').map(p => p.trim());
-      if (parts.length === 1) { 
-        setEditStreet(parts[0]); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip('');
-      } else if (parts.length === 3) { 
-        setEditStreet(parts[0]); setEditCity(parts[1]); const sz = parts[2].split(' '); setEditState(sz[0] || 'MA'); setEditZip(sz[1] || ''); setEditUnit('');
-      } else if (parts.length >= 4) { 
-        setEditStreet(parts[0]); setEditUnit(parts[1]); setEditCity(parts[2]); const sz = parts[3].split(' '); setEditState(sz[0] || 'MA'); setEditZip(sz[1] || '');
-      } else { 
-        setEditStreet(customer.address); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip(''); 
-      }
-    } else { setEditStreet(''); setEditUnit(''); setEditCity(''); setEditState('MA'); setEditZip(''); }
+    const parsed = parseAddress(customer?.address || '');
+    setEditStreet(parsed.street); setEditUnit(parsed.unit); setEditCity(parsed.city);
+    setEditState(parsed.state || 'MA'); setEditZip(parsed.zip);
     setEditingJob(true);
   };
 
@@ -129,7 +120,7 @@ export default function JobDetail() {
     e.preventDefault();
     setSavingJob(true);
     try {
-      const fullAddress = [editStreet, editUnit, editCity, editState ? `${editState} ${editZip}`.trim() : editZip].filter(Boolean).join(', ');
+      const fullAddress = formatAddress({ street: editStreet, unit: editUnit, city: editCity, state: editState, zip: editZip });
       const { error: jobError } = await supabase.from('jobs').update({
           title: editForm.title || job.title, service_type: editForm.service_type || job.service_type || 'General Handyman Work', quoted_price: parseFloat(editForm.quoted_price) || 0,
           assigned_to: editForm.assigned_to || job.assigned_to || '', scheduled_date: editForm.scheduled_date || null, scheduled_time: editForm.scheduled_time || null,
@@ -218,9 +209,6 @@ export default function JobDetail() {
   if (!job) return <div style={{ color: 'var(--text-main)', padding: 40, textAlign: 'center' }}>Job not found.</div>;
 
   const propertyAddress = customer?.address || job?.address;
-  const streetViewUrl = propertyAddress ? `https://maps.googleapis.com/maps/api/streetview?size=850x320&scale=2&location=${encodeURIComponent(propertyAddress)}&fov=100&pitch=10&source=outdoor&key=${GOOGLE_MAPS_API_KEY}` : null;
-  const satelliteUrl = propertyAddress ? `https://maps.googleapis.com/maps/api/staticmap?center=${encodeURIComponent(propertyAddress)}&zoom=19&size=850x320&scale=2&maptype=satellite&key=${GOOGLE_MAPS_API_KEY}` : null;
-  const activeHeaderImg = headerView === 'satellite' ? satelliteUrl : streetViewUrl;
   const filteredGallery = galleryFilter === 'All' ? jobPhotos : jobPhotos.filter(p => p.tag === galleryFilter);
 
   return (
@@ -259,19 +247,11 @@ export default function JobDetail() {
       </div>
 
       {/* MAP HEADER */}
-      <div style={{ width: '100%', boxSizing: 'border-box' }}>
-        {propertyAddress ? (
-          <div style={{ marginBottom: 18, borderRadius: 10, overflow: 'hidden', border: '2px solid var(--border-color)', position: 'relative', height: 280, background: 'var(--bg-card)' }}>
-            <img src={activeHeaderImg} alt="Map" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.style.display = 'none'; e.target.parentElement.innerHTML = '<div style="display:flex; height:100%; align-items:center; justify-content:center; color:#888; font-size:13px; font-weight:bold;">Map View Unavailable</div>'; }} />
-            <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', gap: 6, background: 'rgba(0,0,0,0.75)', padding: 4, borderRadius: 8 }}>
-              <button onClick={() => setHeaderView('street')} style={{ background: headerView === 'street' ? 'var(--primary)' : 'transparent', color: headerView === 'street' ? 'var(--primary-text)' : '#fff', border: 'none', padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>🏠 Street</button>
-              <button onClick={() => setHeaderView('satellite')} style={{ background: headerView === 'satellite' ? 'var(--primary)' : 'transparent', color: headerView === 'satellite' ? 'var(--primary-text)' : '#fff', border: 'none', padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>🛰 Sat</button>
-            </div>
-          </div>
-        ) : (
-          <div style={{ marginBottom: 18, borderRadius: 10, padding: 14, border: '1.5px dashed var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-muted)', fontSize: 13, textAlign: 'center' }}>⚠ No address linked to this job yet.</div>
-        )}
-      </div>
+      {propertyAddress ? (
+        <PropertyMap address={propertyAddress} />
+      ) : (
+        <div style={{ marginBottom: 18, borderRadius: 10, padding: 14, border: '1.5px dashed var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-muted)', fontSize: 13, textAlign: 'center' }}>⚠ No address linked to this job yet.</div>
+      )}
 
       {/* JOB SUMMARY CARD */}
       <div style={{ background: 'var(--bg-card)', border: '2px solid var(--border-color)', borderRadius: 10, padding: 20, marginBottom: 20 }}>
