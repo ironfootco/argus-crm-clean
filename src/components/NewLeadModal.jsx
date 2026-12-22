@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
@@ -169,7 +170,7 @@ export default function NewLeadModal({ isOpen, onClose, onLeadCreated, activeWor
       // 🌊 WAVE DRAFT MODE: Pushes Draft to Wave API
       const wavePhone = formatPhoneForWave(phone);
       try {
-        const waveRes = await fetch('/api/wavesync', {
+        const waveRes = await authFetch('/api/wavesync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ 

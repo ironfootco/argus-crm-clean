@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import { createMarketingGraphic } from './combinePhotos';
 
 export async function processAndUploadMarketingGraphic(job) {
@@ -10,7 +11,7 @@ export async function processAndUploadMarketingGraphic(job) {
     const graphicBase64 = await createMarketingGraphic(job.before_photo_url, job.after_photo_url, job.title);
     const safeTitle = (job.title || 'Job').replace(/[^a-zA-Z0-9]/g, '_');
     
-    const res = await fetch('/api/uploadToDrive', {
+    const res = await authFetch('/api/uploadToDrive', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

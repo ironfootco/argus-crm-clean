@@ -1,8 +1,10 @@
+import { requireAuth } from './_auth.js';
 import { createClient } from '@supabase/supabase-js';
 
 export const config = { runtime: 'edge' };
 
 export default async function handler(req) {
+  const auth = await requireAuth(req); if (!auth.ok) return new Response(JSON.stringify({ error: 'Unauthorized', reason: auth.reason }), { status: 401, headers: { 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405 });
 
   try {

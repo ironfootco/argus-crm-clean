@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
@@ -77,7 +78,7 @@ export default function ManagerHub() {
     setSyncStatus('Fetching active estimates from Wave...');
 
     try {
-      const res = await fetch('/api/syncWaveEstimates');
+      const res = await authFetch('/api/syncWaveEstimates');
       const result = await res.json();
 
       if (!result.success) {
@@ -225,7 +226,7 @@ export default function ManagerHub() {
 
     if (assignedVal && assignedVal !== 'Unassigned' && (!originalJob || originalJob.assigned_to !== assignedVal)) {
       try {
-        await fetch('/api/notify', {
+        await authFetch('/api/notify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: '👷 New Job Assigned!', message: `You have been assigned to: ${originalJob?.title || 'a job'}. Check your schedule!`, target: assignedVal })
@@ -283,7 +284,7 @@ export default function ManagerHub() {
       const originalJob = jobs.find(j => j.id === editingJob.id);
       if (editingJob.assigned_to && editingJob.assigned_to !== 'Unassigned' && (!originalJob || originalJob.assigned_to !== editingJob.assigned_to)) {
         try {
-          await fetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '👷 New Job Assigned!', message: `You have been assigned to: ${editingJob.title}. Check your schedule!`, target: editingJob.assigned_to }) });
+          await authFetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '👷 New Job Assigned!', message: `You have been assigned to: ${editingJob.title}. Check your schedule!`, target: editingJob.assigned_to }) });
         } catch (err) {}
       }
       fetchData(); setEditingJob(null);

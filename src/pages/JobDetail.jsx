@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
@@ -70,7 +71,7 @@ export default function JobDetail() {
     if (coreNumber.length !== 10) return;
     const formattedTwilio = `+1${coreNumber}`;
     try {
-      await fetch('/api/outbound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: formattedTwilio, body: message, sender_name: currentUser }) });
+      await authFetch('/api/outbound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: formattedTwilio, body: message, sender_name: currentUser }) });
     } catch(err) { console.error("SMS Failed", err); }
   };
 
@@ -153,7 +154,7 @@ export default function JobDetail() {
     const cDigits = customerPhone.replace(/\D/g, ''); const cCore = (cDigits.length === 11 && cDigits.startsWith('1')) ? cDigits.slice(1) : cDigits; const formattedCustomerTwilio = cCore.length === 10 ? `+1${cCore}` : cCore;
     const wDigits = workerPhone.replace(/\D/g, ''); const wCore = (wDigits.length === 11 && wDigits.startsWith('1')) ? wDigits.slice(1) : wDigits; const formattedWorkerTwilio = wCore.length === 10 ? `+1${wCore}` : wCore;
     try {
-      const res = await fetch('/api/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerNumber: formattedCustomerTwilio, workerNumber: formattedWorkerTwilio }) });
+      const res = await authFetch('/api/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerNumber: formattedCustomerTwilio, workerNumber: formattedWorkerTwilio }) });
       if (!res.ok) throw new Error("Call failed to initiate");
       alert(`📞 Calling your cell (${formattedWorkerTwilio}) now!`);
     } catch (err) { alert("Error starting call: " + err.message); }

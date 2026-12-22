@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
@@ -90,7 +91,7 @@ export default function Dialer() {
 
     setCalling(true);
     try {
-      const res = await fetch('/api/call', {
+      const res = await authFetch('/api/call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

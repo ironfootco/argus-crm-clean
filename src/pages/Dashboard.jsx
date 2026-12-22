@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
@@ -137,7 +138,7 @@ export default function Dashboard({ refreshTrigger, activeWorker }) {
     if (coreNumber.length !== 10) return;
     const formattedTwilio = `+1${coreNumber}`;
     try {
-      await fetch('/api/outbound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: formattedTwilio, body: message, sender_name: activeWorker }) });
+      await authFetch('/api/outbound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: formattedTwilio, body: message, sender_name: activeWorker }) });
     } catch(e) { console.error("SMS Failed"); }
   };
 
