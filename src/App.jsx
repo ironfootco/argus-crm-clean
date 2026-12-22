@@ -52,10 +52,19 @@ export default function App() {
 
   const handleLogout = async () => await supabase.auth.signOut();
 
-  if (loadingAuth) return <div style={{ color: 'var(--text-main)', padding: 40, textAlign: 'center' }}>Authenticating Argus...</div>;
-
   const userEmail = session?.user?.email?.toLowerCase() || '';
-  const activeWorker = userEmail.includes('edwin') ? 'Edwin' : 'Jason';
+  const activeWorker = userEmail.includes('ethan') ? 'Ethan'
+    : userEmail.includes('edwin') ? 'Edwin'
+    : 'Jason';
+
+  // SmsChat/Dialer/JobDetail/Customers read sender identity from
+  // localStorage 'argus_user' (previously never set, so always 'Jason').
+  // Keep it in sync with the signed-in worker so sender tags are accurate.
+  useEffect(() => {
+    if (session) localStorage.setItem('argus_user', activeWorker);
+  }, [session, activeWorker]);
+
+  if (loadingAuth) return <div style={{ color: 'var(--text-main)', padding: 40, textAlign: 'center' }}>Authenticating Argus...</div>;
 
   return (
     <Router>
@@ -66,7 +75,7 @@ export default function App() {
         <Route path="/*" element={
           !session ? <Login /> : (
             <Layout onOpenLeadModal={() => setIsLeadModalOpen(true)} activeWorker={activeWorker} onLogout={handleLogout}>
-              <NewLeadModal isOpen={isLeadModalOpen} onClose={() => setIsLeadModalOpen(false)} onLeadCreated={() => setRefreshTrigger(prev => prev + 1)} />
+              <NewLeadModal isOpen={isLeadModalOpen} onClose={() => setIsLeadModalOpen(false)} onLeadCreated={() => setRefreshTrigger(prev => prev + 1)} activeWorker={activeWorker} />
               <Routes>
                 <Route path="/" element={<Dashboard refreshTrigger={refreshTrigger} activeWorker={activeWorker} />} />
                 <Route path="/jobs" element={<AllJobs />} />

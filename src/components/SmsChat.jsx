@@ -328,8 +328,8 @@ export default function SmsChat({ customerId, customerPhone }) {
           messages.map((msg, idx) => {
             if (!msg || typeof msg !== 'object') return null;
             const isOutbound = msg.direction === 'outbound';
-            const bgColor = isOutbound ? (msg.sender_name === 'Edwin' ? '#3b82f6' : '#eab308') : 'var(--bg-input)';
-            const textColor = isOutbound ? (msg.sender_name === 'Edwin' ? '#ffffff' : '#000000') : 'var(--text-main)';
+            const bgColor = isOutbound ? (msg.sender_name === 'Edwin' ? '#3b82f6' : msg.sender_name === 'Ethan' ? '#22c55e' : '#eab308') : 'var(--bg-input)';
+            const textColor = isOutbound ? (msg.sender_name === 'Edwin' || msg.sender_name === 'Ethan' ? '#ffffff' : '#000000') : 'var(--text-main)';
 
             const bodyText = typeof msg.body === 'string' ? msg.body : (msg.body ? String(msg.body) : '');
             const mediaUrl = typeof msg.media_url === 'string' ? msg.media_url : '';
