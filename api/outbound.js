@@ -9,7 +9,18 @@ export default async function handler(req) {
 
   try {
     // Added mediaUrl to the payload
-    const { to, body, customerId, senderName, mediaUrl } = await req.json();
+    const { to, body, customerId, senderName, sender_name, mediaUrl } = await req.json();
+
+    // Derive sender from the authenticated user (client-supplied sender is
+    // spoofable, and callers send `sender_name` while this endpoint used to
+    // read `senderName`, so every message defaulted to 'Jason').
+    const email = (auth.user?.email || '').toLowerCase();
+    const clientSender = sender_name || senderName;
+    const sender = email.includes('ethan') ? 'Ethan'
+      : email.includes('edwin') ? 'Edwin'
+      : email ? 'Jason'
+      : ['Jason', 'Edwin', 'Ethan'].includes(clientSender) ? clientSender
+      : 'Jason';
 
     if (!to || (!body && !mediaUrl)) {
       return new Response(JSON.stringify({ error: 'Missing phone or message content' }), { status: 400 });
@@ -45,7 +56,7 @@ export default async function handler(req) {
       direction: 'outbound',
       body: body || '',
       is_read: true,
-      sender_name: senderName || 'Jason',
+      sender_name: sender,
       media_url: mediaUrl || null // Logs the photo to your database
     }]);
 
