@@ -7,14 +7,22 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
-  const auth = await requireAuth(req); if (!auth.ok) return res.status(401).json({ error: 'Unauthorized', reason: auth.reason });
-
   try {
     const body = req.method === 'POST'
       ? (typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {}))
       : (req.query || {});
 
-    const { action, jobTitle, notes, customerName, customerEmail, customerPhone, customerAddress, quotedPrice } = body;
+    const { action, jobTitle, notes, customerName, customerEmail, customerPhone, customerAddress } = body;
+    let { quotedPrice } = body;
+
+    // Public booking page may create a $0 estimate without a login (same
+    // capability the old /api/waveTest exposed). Everything else needs auth.
+    if (action === 'public_booking_estimate') {
+      quotedPrice = 0;
+    } else {
+      const auth = await requireAuth(req);
+      if (!auth.ok) return res.status(401).json({ error: 'Unauthorized', reason: auth.reason });
+    }
 
     const token = process.env.WAVE_FULL_ACCESS_TOKEN || process.env.WAVE_ACCESS_TOKEN;
     const rawBusinessId = process.env.WAVE_BUSINESS_ID || "QnVzaW5lc3M6ZjY0NTE4OGQtNGEzNi00OTY0LTlhZDItODNhYWUxZWNjNzBk";
@@ -49,6 +57,30 @@ export default async function handler(req, res) {
       }
       return json.data;
     };
+
+    // --- ACTION: SYNC ESTIMATES (was /api/syncWaveEstimates) ---
+    if (action === 'sync_estimates') {
+      const data = await waveApi(`
+        query GetEstimates($biz: ID!) {
+          business(id: $biz) {
+            estimates(page: 1, pageSize: 50) {
+              edges { node {
+                id estimateNumber status createdAt title memo
+                customer { id name firstName lastName email phone
+                  address { addressLine1 addressLine2 city province { code } postalCode } }
+                total { raw value }
+                items { description product { name } }
+              } }
+            }
+          }
+        }`, { biz: businessId }, "Sync Estimates");
+      const rawEstimates = data?.business?.estimates?.edges?.map(e => e.node) || [];
+      const activeEstimates = rawEstimates.filter(est => {
+        const status = String(est.status || '').toUpperCase();
+        return status !== 'CONVERTED' && status !== 'EXPIRED';
+      });
+      return res.status(200).json({ success: true, count: activeEstimates.length, estimates: activeEstimates });
+    }
 
     // --- CLEAN & PREPARE CUSTOMER DATA ---
     let finalName = customerName || "";

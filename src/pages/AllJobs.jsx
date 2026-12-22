@@ -64,7 +64,7 @@ export default function AllJobs() {
     setSyncStatus('Fetching active estimates from Wave...');
 
     try {
-      const res = await authFetch('/api/syncWaveEstimates');
+      const res = await authFetch('/api/wavesync?action=sync_estimates');
       const result = await res.json();
 
       if (!result.success) {
