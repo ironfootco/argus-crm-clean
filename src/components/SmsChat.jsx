@@ -2,6 +2,60 @@ import { authFetch } from '../lib/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
+// Twilio-hosted media (inbound MMS, voicemail recordings) requires HTTP
+// basic auth. Rendering those URLs directly in <img>/<audio> makes Chrome
+// pop an api.twilio.com sign-in dialog that freezes the whole thread page,
+// including Send. Fetch Twilio media through the authenticated server proxy
+// (api/outbound?action=media) as a blob instead, so the browser never talks
+// to Twilio directly and a slow/failed load only affects this bubble.
+// Non-Twilio media (e.g. Supabase chat_media uploads) renders directly.
+function MessageMedia({ mediaUrl, hasBody }) {
+  const isTwilio = (() => {
+    try { return new URL(mediaUrl).hostname === 'api.twilio.com'; } catch { return false; }
+  })();
+  const isAudio = mediaUrl.includes('Recordings');
+  const [objectUrl, setObjectUrl] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isTwilio) return undefined;
+    let revoked = false;
+    let createdUrl = null;
+    const controller = new AbortController();
+    authFetch(`/api/outbound?action=media&url=${encodeURIComponent(mediaUrl)}`, { signal: controller.signal })
+      .then((res) => { if (!res.ok) throw new Error(`media ${res.status}`); return res.blob(); })
+      .then((blob) => {
+        if (revoked) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      })
+      .catch(() => { if (!revoked) setFailed(true); });
+    return () => {
+      revoked = true;
+      controller.abort();
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [mediaUrl, isTwilio]);
+
+  const src = isTwilio ? objectUrl : mediaUrl;
+  const marginTop = hasBody ? '10px' : '0';
+
+  if (isTwilio && failed) {
+    return <div style={{ marginTop, fontSize: 12, opacity: 0.75 }}>📎 Media unavailable</div>;
+  }
+  if (!src) {
+    return <div style={{ marginTop, width: '100%', maxWidth: '250px', height: isAudio ? '35px' : '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, opacity: 0.6 }}>Loading media…</div>;
+  }
+  if (isAudio) {
+    return <audio controls preload="none" src={src} style={{ width: '100%', maxWidth: '250px', height: '35px', marginTop, borderRadius: '4px' }} />;
+  }
+  return (
+    <a href={src} target="_blank" rel="noopener noreferrer" style={{ display: 'block', marginTop }}>
+      <img src={src} alt="Media" loading="lazy" onError={() => setFailed(true)} style={{ width: '100%', maxWidth: '250px', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.2)' }} />
+    </a>
+  );
+}
+
 export default function SmsChat({ customerId, customerPhone }) {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
@@ -343,14 +397,7 @@ export default function SmsChat({ customerId, customerPhone }) {
                     <div style={{ whiteSpace: 'pre-wrap' }}>{bodyText}</div>
                   )}
                   
-                  {mediaUrl && (
-                    mediaUrl.includes('Recordings') ? 
-                      <audio controls src={mediaUrl} style={{ width: '100%', maxWidth: '250px', height: '35px', marginTop: '10px', borderRadius: '4px' }} />
-                    : 
-                      <a href={mediaUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'block', marginTop: bodyText ? '10px' : '0' }}>
-                        <img src={mediaUrl} alt="Media" style={{ width: '100%', maxWidth: '250px', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.2)' }} />
-                      </a>
-                  )}
+                  {mediaUrl && <MessageMedia mediaUrl={mediaUrl} hasBody={!!bodyText} />}
                 </div>
                 
                 {/* METADATA & REACTION BUTTON */}
