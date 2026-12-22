@@ -236,6 +236,7 @@ export default function Dashboard({ refreshTrigger, activeWorker }) {
 
   return (
     <div>
+      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 'bold', color: 'var(--text-accent)', marginBottom: 12 }}>👋 Ethan was here</div>
       <PhotoModal isOpen={!!photoModalJob} type={photoModalType} jobTitle={photoModalJob?.title} onClose={() => {setPhotoModalJob(null); setPhotoNextStage(null);}} onSave={handlePhotoSaved} onSkip={handlePhotoSkipped} />
       
       {/* EDIT MODAL */}
