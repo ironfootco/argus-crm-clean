@@ -3,7 +3,7 @@ import { requireAuth } from './_auth.js';
 export const config = { runtime: 'edge' };
 
 export default async function handler(req) {
-  if (!(await requireAuth(req))) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  const auth = await requireAuth(req); if (!auth.ok) return new Response(JSON.stringify({ error: 'Unauthorized', reason: auth.reason }), { status: 401, headers: { 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
   try {
