@@ -134,9 +134,9 @@ export default function PublicBooking() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: '🚨 New Website Lead!',
-            message: `${firstName} ${lastName} just requested a quote in ${city}.`,
-            target: 'All'
+            type: 'website_lead',
+            name: `${firstName} ${lastName}`.trim(),
+            city
           })
         });
       } catch (err) {
