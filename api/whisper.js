@@ -1,36 +1,47 @@
+import { checkTwilioSignature } from './_lib.js';
+
+// Call-screening "whisper": when the worker answers a bridged call, only
+// they hear "Press 1 to accept" — voicemail machines that can't press 1
+// get hung up instead of recording the customer's greeting.
+// No caller in this repo: if live, Twilio console / call flow points here.
+// Kept until the Twilio console check confirms what's actually wired.
+
 export const config = { runtime: 'edge' };
 
-export default async function handler(req) {
-  // 2. This block runs after you press a button (or if the timer runs out)
-  if (req.method === 'POST') {
-    const formData = await req.text();
-    const params = new URLSearchParams(formData);
-    const digits = params.get('Digits');
+function twiml(xml, status = 200) {
+  return new Response(xml, { status, headers: { 'Content-Type': 'text/xml' } });
+}
 
-    // If you pressed 1, bridge the call silently
-    if (digits === '1') {
-      return new Response('<Response></Response>', { 
-        headers: { 'Content-Type': 'text/xml' } 
-      });
-    }
-    
-    // If it was a voicemail machine (no digits), hang up the cell phone leg
-    return new Response('<Response><Hangup/></Response>', { 
-      headers: { 'Content-Type': 'text/xml' } 
+export default async function handler(req) {
+  if (req.method === 'POST') {
+    const params = Object.fromEntries(new URLSearchParams(await req.text()));
+    const sig = await checkTwilioSignature({
+      url: req.url,
+      params,
+      signature: req.headers.get('x-twilio-signature'),
     });
+    if (sig.enforce && !sig.ok) return twiml('<Response><Hangup/></Response>', 403);
+
+    // Pressed 1: bridge the call silently (empty response = continue).
+    if (params.Digits === '1') return twiml('<Response></Response>');
+    // No digits (voicemail machine / timeout): hang up the worker leg.
+    return twiml('<Response><Hangup/></Response>');
   }
 
-  // 1. This is the initial prompt ONLY you hear when you answer the phone
-  const twiml = `
+  // Initial prompt only the worker hears. Gather posts back to this URL.
+  const sig = await checkTwilioSignature({
+    url: req.url,
+    params: {},
+    signature: req.headers.get('x-twilio-signature'),
+  });
+  if (sig.enforce && !sig.ok) return twiml('<Response><Hangup/></Response>', 403);
+
+  return twiml(`
     <Response>
       <Gather numDigits="1" method="POST" timeout="4">
         <Say>Argus call. Press 1 to accept.</Say>
       </Gather>
       <Hangup/>
     </Response>
-  `;
-
-  return new Response(twiml, { 
-    headers: { 'Content-Type': 'text/xml' } 
-  });
+  `);
 }

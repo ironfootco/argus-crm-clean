@@ -8,9 +8,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  console.log("📥 WEBSITE LEAD RECEIVED:", req.body);
+  // Never log req.body: it is the customer's name/phone/email/address.
 
-  const {
+  let {
     firstName = '',
     lastName = '',
     phone = '',
@@ -22,7 +22,26 @@ export default async function handler(req, res) {
     zip = '',
     description = '',
     smsConsent = false
-  } = req.body;
+  } = req.body || {};
+
+  const clean = (v, max) => String(v || '').trim().slice(0, max);
+  const lead = {
+    firstName: clean(firstName, 60),
+    lastName: clean(lastName, 60),
+    phone: clean(phone, 30),
+    email: clean(email, 120),
+    streetAddress: clean(streetAddress, 160),
+    unit: clean(unit, 40),
+    city: clean(city, 60),
+    state: clean(state, 20) || 'MA',
+    zip: clean(zip, 12),
+    description: clean(description, 2000),
+  };
+  // A lead with no way to reach the person is spam or a broken form.
+  if (!lead.phone && !lead.email) {
+    return res.status(400).json({ error: 'Phone or email is required' });
+  }
+  ({ firstName, lastName, phone, email, streetAddress, unit, city, state, zip, description } = lead);
 
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
@@ -40,11 +59,12 @@ export default async function handler(req, res) {
         .maybeSingle();
 
       if (existingCust) {
+        // Do NOT update sms_opt_in here: this endpoint is unauthenticated,
+        // so anyone who knows a customer's email could flip their SMS
+        // consent either way. Consent changes for existing customers go
+        // through Argus, not the public form. (New customers below still
+        // record the consent they submitted with their own lead.)
         customerId = existingCust.id;
-        await supabase
-          .from('customers')
-          .update({ sms_opt_in: !!smsConsent })
-          .eq('id', customerId);
       }
     }
 
@@ -86,7 +106,7 @@ export default async function handler(req, res) {
     try {
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers.host;
-      await fetch(`${protocol}://${host}/api/wavesync`, {
+      const waveRes = await fetch(`${protocol}://${host}/api/wavesync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -100,6 +120,7 @@ export default async function handler(req, res) {
           customerAddress: fullAddress
         })
       });
+      if (!waveRes.ok) console.warn('Wave Sync Issue: HTTP', waveRes.status);
     } catch (waveErr) {
       console.warn('Wave Sync Issue:', waveErr.message);
     }
@@ -108,7 +129,7 @@ export default async function handler(req, res) {
     try {
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers.host;
-      await fetch(`${protocol}://${host}/api/notify`, {
+      const pushRes = await fetch(`${protocol}://${host}/api/notify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -117,13 +138,14 @@ export default async function handler(req, res) {
           city: city || ''
         })
       });
+      if (!pushRes.ok) console.warn('Push Notification Issue: HTTP', pushRes.status);
     } catch (pushErr) {
       console.warn('Push Notification Issue:', pushErr.message);
     }
 
     return res.status(200).json({ success: true, customerId });
   } catch (error) {
-    console.error('Lead Processing Error:', error);
-    return res.status(500).json({ error: error.message });
+    console.error('Lead Processing Error:', error?.message || 'unknown error');
+    return res.status(500).json({ error: 'Lead could not be processed' });
   }
 }

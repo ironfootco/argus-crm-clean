@@ -27,14 +27,14 @@ export default async function handler(req, res) {
   privateKey = privateKey.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n');
 
   try {
-    const auth = new google.auth.JWT(
+    const jwtClient = new google.auth.JWT(
       clientEmail,
       null,
       privateKey,
       ['https://www.googleapis.com/auth/drive']
     );
 
-    const drive = google.drive({ version: 'v3', auth });
+    const drive = google.drive({ version: 'v3', auth: jwtClient });
 
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
@@ -60,7 +60,7 @@ export default async function handler(req, res) {
       link: driveResponse.data.webViewLink,
     });
   } catch (err) {
-    console.error('Google Drive Upload Error:', err);
-    return res.status(500).json({ success: false, error: err.message || String(err) });
+    console.error('Google Drive Upload Error:', err?.message || 'unknown error');
+    return res.status(500).json({ success: false, error: 'Drive upload failed. Check Vercel logs.' });
   }
 }

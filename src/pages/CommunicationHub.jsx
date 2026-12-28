@@ -25,6 +25,9 @@ export default function CommunicationHub() {
   const [isComposing, setIsComposing] = useState(false);
   const [composeInput, setComposeInput] = useState('');
   const [showDropdown, setShowDropdown] = useState(false); // Controls the custom dropdown
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchThreads();
@@ -103,18 +106,22 @@ export default function CommunicationHub() {
   };
 
   const handleDeleteThread = async () => {
-    if (!window.confirm(`Are you sure you want to delete all messages with ${activeThread.displayPhone}? This cannot be undone.`)) return;
-    
+    if (!activeThread || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+
     const { error } = await supabase
       .from('messages')
       .delete()
       .eq('customer_phone', activeThread.customer_phone);
-      
+
+    setDeleting(false);
     if (!error) {
+      setShowDeleteConfirm(false);
       setActiveThread(null);
-      fetchThreads(); 
+      fetchThreads();
     } else {
-      alert("Failed to delete thread.");
+      setDeleteError('Failed to delete thread. Please try again.');
       console.error(error);
     }
   };
@@ -321,8 +328,8 @@ export default function CommunicationHub() {
                       👤 Profile
                     </button>
                   )}
-                  <button 
-                    onClick={handleDeleteThread}
+                  <button
+                    onClick={() => { setDeleteError(''); setShowDeleteConfirm(true); }}
                     style={{ background: '#ef4444', color: '#ffffff', border: 'none', padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontWeight: 'bold', fontSize: 12 }}
                   >
                     🗑️ Delete
@@ -344,6 +351,46 @@ export default function CommunicationHub() {
           )}
         </div>
       </div>
+
+      {showDeleteConfirm && activeThread && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delete thread"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}
+          onClick={() => { if (!deleting) setShowDeleteConfirm(false); }}
+        >
+          <div
+            style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: 10, padding: 20, maxWidth: 420, width: '100%', boxShadow: '0 12px 32px rgba(0,0,0,0.35)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 10px 0', fontSize: 17 }}>Delete this thread?</h3>
+            <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+              Are you sure you want to delete all messages with {activeThread.displayName || activeThread.displayPhone}
+              {activeThread.displayName ? ` (${activeThread.displayPhone})` : ''}? This cannot be undone.
+            </p>
+            {deleteError && (
+              <p style={{ margin: '0 0 14px 0', fontSize: 13, color: '#ef4444', fontWeight: 'bold' }}>{deleteError}</p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deleting}
+                style={{ background: 'var(--bg-input)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', padding: '8px 14px', borderRadius: 6, cursor: deleting ? 'not-allowed' : 'pointer', fontWeight: 'bold', fontSize: 13 }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteThread}
+                disabled={deleting}
+                style={{ background: '#ef4444', color: '#ffffff', border: 'none', padding: '8px 14px', borderRadius: 6, cursor: deleting ? 'not-allowed' : 'pointer', fontWeight: 'bold', fontSize: 13, opacity: deleting ? 0.7 : 1 }}
+              >
+                {deleting ? 'Deleting…' : 'Delete thread'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
