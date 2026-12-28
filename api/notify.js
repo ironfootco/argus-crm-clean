@@ -1,4 +1,5 @@
 import { requireAuth } from './_auth.js';
+import { ONESIGNAL_APP_ID } from './_lib.js';
 
 // Push notifications (OneSignal).
 //
@@ -16,7 +17,7 @@ import { requireAuth } from './_auth.js';
 //
 // Anything else without auth is rejected 401.
 
-const APP_ID = 'e07ab1fb-c308-4bc7-9555-6172a01ac793';
+const APP_ID = ONESIGNAL_APP_ID; // keep in sync with index.html SDK init
 const ALLOWED_TARGETS = ['All', 'Both', 'Jason', 'Edwin', 'Ethan'];
 
 const leadHits = new Map(); // ip -> [timestamps]
@@ -106,10 +107,13 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify(payload)
     });
-    const data = await response.json();
-    return res.status(response.ok ? 200 : 502).json(data);
+    await response.text().catch(() => '');
+    if (!response.ok) console.warn('OneSignal notify non-ok:', response.status);
+    // Don't echo OneSignal's response body: public lead callers reach this
+    // endpoint and don't need provider internals. Callers only check ok.
+    return res.status(response.ok ? 200 : 502).json({ success: response.ok });
   } catch (error) {
     console.error('🔥 Notify exception:', error.message);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: 'Notification failed' });
   }
 }

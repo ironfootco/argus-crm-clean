@@ -15,6 +15,14 @@ export default async function handler(req, res) {
     const { action, jobTitle, notes, customerName, customerEmail, customerPhone, customerAddress } = body;
     let { quotedPrice } = body;
 
+    // Known actions only. Previously ANY unrecognized action fell through
+    // to estimate creation, so a typo'd caller silently created estimates.
+    // (No action = create estimate, used by NewLeadModal.)
+    const KNOWN_ACTIONS = [undefined, null, '', 'create_estimate', 'create_customer_only', 'sync_estimates', 'public_booking_estimate'];
+    if (!KNOWN_ACTIONS.includes(action)) {
+      return res.status(400).json({ success: false, error: `Unknown action: ${action}` });
+    }
+
     // Public booking page may create a $0 estimate without a login (same
     // capability the old /api/waveTest exposed). Everything else needs auth.
     if (action === 'public_booking_estimate') {
@@ -250,7 +258,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ success: true, data: estimateData });
 
   } catch (err) {
-    console.error("Wave Unified Sync Failed:", err);
+    console.error("Wave Unified Sync Failed:", err?.message || 'unknown error');
     return res.status(200).json({ success: false, error: err.message || "Unknown Wave error" });
   }
 }

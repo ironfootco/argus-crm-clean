@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { supabaseConfig } from './_lib.js';
 
 export default async function handler(req, res) {
   // Only accept POST requests from Wave
@@ -9,15 +10,16 @@ export default async function handler(req, res) {
   try {
     const waveEvent = req.body;
     
-    // 1. LOG EVERYTHING to Vercel so we can debug if needed
-    console.log('🌊 WAVE WEBHOOK RECEIVED:', JSON.stringify(waveEvent, null, 2));
+    // Log event type only. Full payloads contain customer PII and were
+    // landing in Vercel logs. NOTE: no signature verification yet — Wave
+    // webhook authenticity is still an open item (see PR notes).
 
     const eventType = waveEvent?.event || waveEvent?.type;
 
     // 2. Verify this is an event we actually care about
     const validEvents = ['estimate.sent', 'estimate.accepted', 'estimate.approved', 'invoice.paid'];
     if (!validEvents.includes(eventType)) {
-      console.log(`Ignoring event type: ${eventType}`);
+      console.log(`Wave webhook: ignoring event type ${eventType || 'unknown'}`);
       return res.status(200).json({ message: `Event ignored - ${eventType}` });
     }
 
@@ -32,10 +34,12 @@ export default async function handler(req, res) {
     }
 
     // 4. Initialize Supabase Admin Client (Bypasses RLS)
-    const supabaseAdmin = createClient(
-      process.env.VITE_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY 
-    );
+    const { url: supabaseUrl, key: supabaseKey } = supabaseConfig();
+    if (!supabaseUrl || !supabaseKey) {
+      console.error('Wave webhook: Supabase env not configured');
+      return res.status(500).json({ error: 'Server not configured' });
+    }
+    const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
 
     // 5. Look up the Customer in Argus by their email
     const { data: customer, error: custErr } = await supabaseAdmin
@@ -45,7 +49,7 @@ export default async function handler(req, res) {
       .single();
 
     if (custErr || !customer) {
-      console.error('Customer not found in Argus:', customerEmail);
+      console.error('Wave webhook: customer not found in Argus');
       return res.status(404).json({ error: 'Customer not found in Argus' });
     }
 
@@ -53,7 +57,7 @@ export default async function handler(req, res) {
     // We remove the strict 'Lead' requirement so it can progress through multiple stages
     const { data: job, error: jobErr } = await supabaseAdmin
       .from('jobs')
-      .select('id, site_notes, status')
+      .select('id, site_notes, status, job_stage')
       .eq('customer_id', customer.id)
       .neq('status', 'Paid') // Ignore fully closed out jobs
       .neq('status', 'Job Complete') 
@@ -62,7 +66,7 @@ export default async function handler(req, res) {
       .single();
 
     if (jobErr || !job) {
-      console.error('No active job found to update for customer:', customer.id);
+      console.error('Wave webhook: no active job found for customer');
       return res.status(404).json({ error: 'No active job found to update' });
     }
 
@@ -98,11 +102,11 @@ export default async function handler(req, res) {
 
     if (updateErr) throw updateErr;
 
-    console.log(`Successfully updated Job ID: ${job.id} to ${newStatus}`);
+    console.log(`Wave webhook: job updated to ${newStatus} (${eventType})`);
     return res.status(200).json({ success: true, message: `Argus Job updated to ${newStatus}` });
 
   } catch (error) {
-    console.error('Wave Webhook Error:', error);
+    console.error('Wave Webhook Error:', error?.message || 'unknown error');
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 }

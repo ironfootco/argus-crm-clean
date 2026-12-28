@@ -11,6 +11,15 @@ export default async function handler(req) {
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken = process.env.TWILIO_AUTH_TOKEN;
     const twilioPhone = process.env.TWILIO_PHONE_NUMBER;
+    if (!accountSid || !authToken || !twilioPhone) {
+      return new Response(JSON.stringify({ error: 'Calling is not configured' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+    // E.164 only. Callers send +1XXXXXXXXXX; anything else is a bug or an
+    // injection attempt into the TwiML below.
+    const e164 = /^\+[1-9]\d{7,14}$/;
+    if (!e164.test(customerNumber || '') || !e164.test(workerNumber || '')) {
+      return new Response(JSON.stringify({ error: 'Invalid phone number' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    }
 
     const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`;
 
@@ -33,12 +42,16 @@ export default async function handler(req) {
       body: params.toString()
     });
 
-    if (!twilioRes.ok) throw new Error(await twilioRes.text());
+    if (!twilioRes.ok) {
+      console.error('Twilio call create failed:', twilioRes.status);
+      return new Response(JSON.stringify({ error: 'Call failed to start' }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+    }
     const data = await twilioRes.json();
 
     return new Response(JSON.stringify({ success: true, callSid: data.sid }), { status: 200 });
 
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    console.error('Call API Error:', error?.message || 'unknown error');
+    return new Response(JSON.stringify({ error: 'Call failed to start' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
   }
 }

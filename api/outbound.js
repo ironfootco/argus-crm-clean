@@ -1,5 +1,6 @@
 import { requireAuth } from './_auth.js';
 import { createClient } from '@supabase/supabase-js';
+import { supabaseConfig } from './_lib.js';
 
 export const config = { runtime: 'edge' };
 
@@ -85,6 +86,16 @@ export default async function handler(req) {
     if (!to || (!body && !mediaUrl)) {
       return new Response(JSON.stringify({ error: 'Missing phone or message content' }), { status: 400 });
     }
+    if (!/^\+?[\d\s().-]{10,20}$/.test(String(to)) || (body && String(body).length > 1600)) {
+      return new Response(JSON.stringify({ error: 'Invalid phone number or message too long' }), { status: 400 });
+    }
+    // Resolve DB config BEFORE sending: if storing would fail on missing
+    // env, fail now instead of texting the customer and then 500ing
+    // (which invites a duplicate resend).
+    const { url: supabaseUrl, key: supabaseKey } = supabaseConfig();
+    if (!supabaseUrl || !supabaseKey) {
+      return new Response(JSON.stringify({ error: 'Messaging storage is not configured' }), { status: 500 });
+    }
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -106,11 +117,14 @@ export default async function handler(req) {
       body: params.toString()
     });
 
-    if (!twilioRes.ok) throw new Error(await twilioRes.text());
+    if (!twilioRes.ok) {
+      console.error('Twilio message send failed:', twilioRes.status);
+      return new Response(JSON.stringify({ error: 'Text failed to send' }), { status: 502 });
+    }
 
-    const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY);
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
-    await supabase.from('messages').insert([{
+    const { error: insertError } = await supabase.from('messages').insert([{
       customer_phone: to,
       customer_id: customerId || null,
       direction: 'outbound',
@@ -119,11 +133,17 @@ export default async function handler(req) {
       sender_name: sender,
       media_url: mediaUrl || null // Logs the photo to your database
     }]);
+    if (insertError) {
+      // Text WAS delivered; only the Argus thread copy failed. Say so
+      // instead of pretending success or inviting a duplicate resend.
+      console.error('Outbound: message sent but thread insert failed:', insertError.message);
+      return new Response(JSON.stringify({ success: true, stored: false }), { status: 200 });
+    }
 
-    return new Response(JSON.stringify({ success: true }), { status: 200 });
+    return new Response(JSON.stringify({ success: true, stored: true }), { status: 200 });
 
   } catch (error) {
-    console.error("Outbound Edge API Error:", error);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    console.error("Outbound Edge API Error:", error?.message || 'unknown error');
+    return new Response(JSON.stringify({ error: 'Text failed to send' }), { status: 500 });
   }
 }
