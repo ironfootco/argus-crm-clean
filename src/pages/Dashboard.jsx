@@ -229,7 +229,9 @@ export default function Dashboard({ refreshTrigger, activeWorker }) {
     return { isoStr, dayLabel: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' }), monthDay: `${d.getMonth() + 1}/${d.getDate()}`, jobCount: jobs.filter(j => j.scheduled_date === isoStr).length };
   });
 
-  const filteredJobs = jobs.filter(j => selectedFilterDate === 'ALL_UPCOMING' ? true : j.scheduled_date === selectedFilterDate);
+  const filteredJobs = jobs.filter(j => selectedFilterDate === 'ALL_UPCOMING'
+    ? (!j.scheduled_date || j.scheduled_date >= todayIso) && j.status !== 'Paid' && j.job_stage !== 'Paid'
+    : j.scheduled_date === selectedFilterDate);
   const targetLoadoutDate = selectedFilterDate === 'ALL_UPCOMING' ? todayIso : selectedFilterDate;
   const loadoutMaterials = jobs.filter(j => j.scheduled_date === targetLoadoutDate).map(j => j.materials_needed).filter(Boolean).join(' • ');
 

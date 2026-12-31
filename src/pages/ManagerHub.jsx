@@ -48,6 +48,7 @@ export default function ManagerHub() {
 
   const fetchData = async () => {
     setLoading(true);
+    try {
 
     const { data: custData } = await supabase.from('customers').select('*');
     const custMap = Object.fromEntries((custData || []).map(c => [c.id, c]));
@@ -71,7 +72,9 @@ export default function ManagerHub() {
       }
     }
 
-    setLoading(false);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handlePullWaveEstimates = async () => {
